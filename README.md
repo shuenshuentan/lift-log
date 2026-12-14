@@ -10,6 +10,14 @@ A simple workout tracker that runs in the browser and can be saved to the iPhone
 - Works offline; all data stays on your phone
 - Export and import a backup file
 
+## Design
+
+A hand-built look: one grotesk (Schibsted Grotesk) at one weight, with hierarchy from size and
+black-versus-grey words. Each screen opens with a plain sentence about what matters right now.
+A single caption bar at the bottom describes what is happening (next workout, rest timer, the selected
+muscle) above a sentence-style menu. Pen marks (circles, ticks, margin notes) draw themselves in.
+Light by default, dark when the phone is in dark mode.
+
 ## Install on iPhone
 
 1. Open the site in **Safari**.

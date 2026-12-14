@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#08090B">
+  <meta name="theme-color" content="#F3F2EE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Lift Log">
   <meta name="description" content="Track workouts, routines, weights and reps.">
   <title>Lift Log</title>
@@ -15,30 +16,16 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <main id="app" aria-live="polite"></main>
-  <nav id="tabs" aria-label="Main">
-    <div id="tab-now"></div>
-    <div class="tab-links">
-    <a href="#/today" data-tab="today">
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
-      Today
-    </a>
-    <a href="#/routines" data-tab="routines">
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-      Routines
-    </a>
-    <a href="#/recovery" data-tab="recovery">
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M5 9l7 1 7-1M12 10v5M9 22l3-7 3 7"/></svg>
-      Recovery
-    </a>
-    <a href="#/progress" data-tab="progress">
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>
-      Progress
-    </a>
+  <nav id="bar" aria-label="Main">
+    <div id="caption" aria-live="polite"></div>
+    <div class="bar-nav">
+      <a class="mono" href="#/today" aria-label="Lift Log, Today"><svg width="24" height="24" viewBox="0 0 34 40" aria-hidden="true"><path d="M9 4 C7 14 5.5 25 6.5 33 C7.2 37.5 12 38.5 21 35.5"/><path d="M18 7 C16 17 14.8 27 16 33.5 C16.8 37.2 22.5 37.2 31 33"/></svg></a>
+      <span class="links"><a href="#/today" data-tab="today">Today</a>, <a href="#/routines" data-tab="routines">Routines</a>, <a href="#/recovery" data-tab="recovery">Body</a>, <a href="#/progress" data-tab="progress">Progress</a></span>
     </div>
   </nav>
   <div id="toast" role="status"></div>

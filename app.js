@@ -1,4 +1,5 @@
-/* Lift Log: a workout tracker that runs entirely in the browser.
+/* Lift Log: a workout tracker that runs entirely in the browser. Hand-built look:
+   one grotesk, sentences as headlines, a live caption bar and pen marks.
    All data is stored on the device in localStorage under one key. */
 'use strict';
 
@@ -275,113 +276,206 @@ function finishWorkout() {
   location.hash = '#/history/' + w.id;
 }
 
-/* ---------- views ---------- */
-// Ring showing how recovered a routine's muscles are; taps through to Recovery
-function readinessRing(pct) {
-  const r = 40, c = 2 * Math.PI * r, col = recoveryColor(pct);
-  return `<a class="ready-ring" href="#/recovery" aria-label="Muscles ${pct}% recovered. See recovery">
-    <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
-      <circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="8"/>
-      <circle cx="52" cy="52" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 52 52)" style="filter: drop-shadow(0 0 6px ${col})"/>
-    </svg>
-    <span class="ready-num">${pct}<small>%</small></span><span class="ready-lab">recovered</span></a>`;
+// Body diagram: an outline plus one path per muscle, front and back, in a 200×430 box per view.
+// "marks" holds a box around each muscle so a pen circle can be drawn around it.
+const BODY = {"outline":"M100.0 8.0 C96.3 8.0 92.0 9.0 89.0 11.0 C86.0 13.0 83.3 16.5 82.0 20.0 C80.7 23.5 80.8 28.0 81.0 32.0 C81.2 36.0 81.8 40.5 83.0 44.0 C84.2 47.5 86.8 50.2 88.0 53.0 C89.2 55.8 90.7 58.8 90.0 61.0 C89.3 63.2 87.3 64.5 84.0 66.0 C80.7 67.5 74.5 68.7 70.0 70.0 C65.5 71.3 60.7 72.2 57.0 74.0 C53.3 75.8 50.5 77.8 48.0 81.0 C45.5 84.2 43.3 88.7 42.0 93.0 C40.7 97.3 40.7 102.2 40.0 107.0 C39.3 111.8 38.7 116.5 38.0 122.0 C37.3 127.5 36.7 134.0 36.0 140.0 C35.3 146.0 35.0 152.0 34.0 158.0 C33.0 164.0 31.2 169.7 30.0 176.0 C28.8 182.3 27.8 189.7 27.0 196.0 C26.2 202.3 25.5 208.5 25.0 214.0 C24.5 219.5 24.7 224.8 24.0 229.0 C23.3 233.2 21.7 235.3 21.0 239.0 C20.3 242.7 19.8 247.3 20.0 251.0 C20.2 254.7 20.8 258.5 22.0 261.0 C23.2 263.5 25.3 266.0 27.0 266.0 C28.7 266.0 30.8 263.7 32.0 261.0 C33.2 258.3 33.5 253.7 34.0 250.0 C34.5 246.3 34.3 243.2 35.0 239.0 C35.7 234.8 36.8 230.7 38.0 225.0 C39.2 219.3 40.7 211.5 42.0 205.0 C43.3 198.5 44.8 192.2 46.0 186.0 C47.2 179.8 48.0 174.0 49.0 168.0 C50.0 162.0 51.0 156.2 52.0 150.0 C53.0 143.8 54.2 136.3 55.0 131.0 C55.8 125.7 56.3 117.7 57.0 118.0 C57.7 118.3 58.3 127.5 59.0 133.0 C59.7 138.5 60.5 145.2 61.0 151.0 C61.5 156.8 62.2 162.5 62.0 168.0 C61.8 173.5 60.7 178.8 60.0 184.0 C59.3 189.2 58.5 193.7 58.0 199.0 C57.5 204.3 57.0 209.0 57.0 216.0 C57.0 223.0 57.5 232.7 58.0 241.0 C58.5 249.3 59.2 257.8 60.0 266.0 C60.8 274.2 62.3 283.5 63.0 290.0 C63.7 296.5 64.2 299.5 64.0 305.0 C63.8 310.5 62.2 316.3 62.0 323.0 C61.8 329.7 62.3 337.8 63.0 345.0 C63.7 352.2 65.2 359.2 66.0 366.0 C66.8 372.8 68.0 380.7 68.0 386.0 C68.0 391.3 66.8 394.3 66.0 398.0 C65.2 401.7 62.3 405.3 63.0 408.0 C63.7 410.7 66.2 413.0 70.0 414.0 C73.8 415.0 82.7 415.2 86.0 414.0 C89.3 412.8 89.7 410.0 90.0 407.0 C90.3 404.0 88.5 399.8 88.0 396.0 C87.5 392.2 87.0 390.0 87.0 384.0 C87.0 378.0 87.5 368.0 88.0 360.0 C88.5 352.0 89.8 343.7 90.0 336.0 C90.2 328.3 89.0 320.0 89.0 314.0 C89.0 308.0 89.5 306.3 90.0 300.0 C90.5 293.7 91.3 284.3 92.0 276.0 C92.7 267.7 93.3 258.0 94.0 250.0 C94.7 242.0 95.0 233.2 96.0 228.0 C97.0 222.8 98.7 219.0 100.0 219.0 C101.3 219.0 103.0 222.8 104.0 228.0 C105.0 233.2 105.3 242.0 106.0 250.0 C106.7 258.0 107.3 267.7 108.0 276.0 C108.7 284.3 109.5 293.7 110.0 300.0 C110.5 306.3 111.0 308.0 111.0 314.0 C111.0 320.0 109.8 328.3 110.0 336.0 C110.2 343.7 111.5 352.0 112.0 360.0 C112.5 368.0 113.0 378.0 113.0 384.0 C113.0 390.0 112.5 392.2 112.0 396.0 C111.5 399.8 109.7 404.0 110.0 407.0 C110.3 410.0 110.7 412.8 114.0 414.0 C117.3 415.2 126.2 415.0 130.0 414.0 C133.8 413.0 136.3 410.7 137.0 408.0 C137.7 405.3 134.8 401.7 134.0 398.0 C133.2 394.3 132.0 391.3 132.0 386.0 C132.0 380.7 133.2 372.8 134.0 366.0 C134.8 359.2 136.3 352.2 137.0 345.0 C137.7 337.8 138.2 329.7 138.0 323.0 C137.8 316.3 136.2 310.5 136.0 305.0 C135.8 299.5 136.3 296.5 137.0 290.0 C137.7 283.5 139.2 274.2 140.0 266.0 C140.8 257.8 141.5 249.3 142.0 241.0 C142.5 232.7 143.0 223.0 143.0 216.0 C143.0 209.0 142.5 204.3 142.0 199.0 C141.5 193.7 140.7 189.2 140.0 184.0 C139.3 178.8 138.2 173.5 138.0 168.0 C137.8 162.5 138.5 156.8 139.0 151.0 C139.5 145.2 140.3 138.5 141.0 133.0 C141.7 127.5 142.3 118.3 143.0 118.0 C143.7 117.7 144.2 125.7 145.0 131.0 C145.8 136.3 147.0 143.8 148.0 150.0 C149.0 156.2 150.0 162.0 151.0 168.0 C152.0 174.0 152.8 179.8 154.0 186.0 C155.2 192.2 156.7 198.5 158.0 205.0 C159.3 211.5 160.8 219.3 162.0 225.0 C163.2 230.7 164.3 234.8 165.0 239.0 C165.7 243.2 165.5 246.3 166.0 250.0 C166.5 253.7 166.8 258.3 168.0 261.0 C169.2 263.7 171.3 266.0 173.0 266.0 C174.7 266.0 176.8 263.5 178.0 261.0 C179.2 258.5 179.8 254.7 180.0 251.0 C180.2 247.3 179.7 242.7 179.0 239.0 C178.3 235.3 176.7 233.2 176.0 229.0 C175.3 224.8 175.5 219.5 175.0 214.0 C174.5 208.5 173.8 202.3 173.0 196.0 C172.2 189.7 171.2 182.3 170.0 176.0 C168.8 169.7 167.0 164.0 166.0 158.0 C165.0 152.0 164.7 146.0 164.0 140.0 C163.3 134.0 162.7 127.5 162.0 122.0 C161.3 116.5 160.7 111.8 160.0 107.0 C159.3 102.2 159.3 97.3 158.0 93.0 C156.7 88.7 154.5 84.2 152.0 81.0 C149.5 77.8 146.7 75.8 143.0 74.0 C139.3 72.2 134.5 71.3 130.0 70.0 C125.5 68.7 119.3 67.5 116.0 66.0 C112.7 64.5 110.7 63.2 110.0 61.0 C109.3 58.8 110.8 55.8 112.0 53.0 C113.2 50.2 115.8 47.5 117.0 44.0 C118.2 40.5 118.8 36.0 119.0 32.0 C119.2 28.0 119.3 23.5 118.0 20.0 C116.7 16.5 114.0 13.0 111.0 11.0 C108.0 9.0 103.7 8.0 100.0 8.0 Z","front":[["Upper back","M90.0 62.0 C89.3 61.3 86.8 64.7 84.0 66.0 C81.2 67.3 73.7 68.8 73.0 70.0 C72.3 71.2 77.5 73.0 80.0 73.0 C82.5 73.0 86.3 71.8 88.0 70.0 C89.7 68.2 90.7 62.7 90.0 62.0 Z"],["Upper back","M110.0 62.0 C110.7 61.3 113.2 64.7 116.0 66.0 C118.8 67.3 126.3 68.8 127.0 70.0 C127.7 71.2 122.5 73.0 120.0 73.0 C117.5 73.0 113.7 71.8 112.0 70.0 C110.3 68.2 109.3 62.7 110.0 62.0 Z"],["Shoulders","M71.0 71.0 C68.7 70.2 61.7 71.5 58.0 73.0 C54.3 74.5 51.5 76.8 49.0 80.0 C46.5 83.2 44.2 87.7 43.0 92.0 C41.8 96.3 41.7 101.7 42.0 106.0 C42.3 110.3 43.7 117.7 45.0 118.0 C46.3 118.3 48.2 111.7 50.0 108.0 C51.8 104.3 53.7 99.7 56.0 96.0 C58.3 92.3 61.3 89.0 64.0 86.0 C66.7 83.0 70.8 80.5 72.0 78.0 C73.2 75.5 73.3 71.8 71.0 71.0 Z"],["Shoulders","M129.0 71.0 C131.3 70.2 138.3 71.5 142.0 73.0 C145.7 74.5 148.5 76.8 151.0 80.0 C153.5 83.2 155.8 87.7 157.0 92.0 C158.2 96.3 158.3 101.7 158.0 106.0 C157.7 110.3 156.3 117.7 155.0 118.0 C153.7 118.3 151.8 111.7 150.0 108.0 C148.2 104.3 146.3 99.7 144.0 96.0 C141.7 92.3 138.7 89.0 136.0 86.0 C133.3 83.0 129.2 80.5 128.0 78.0 C126.8 75.5 126.7 71.8 129.0 71.0 Z"],["Chest","M98.0 79.0 C96.0 73.0 90.0 76.2 86.0 76.0 C82.0 75.8 77.7 76.3 74.0 78.0 C70.3 79.7 66.7 82.7 64.0 86.0 C61.3 89.3 58.5 94.3 58.0 98.0 C57.5 101.7 59.0 105.3 61.0 108.0 C63.0 110.7 66.2 112.7 70.0 114.0 C73.8 115.3 79.3 116.3 84.0 116.0 C88.7 115.7 95.7 118.2 98.0 112.0 C100.3 105.8 100.0 85.0 98.0 79.0 Z"],["Chest","M102.0 79.0 C104.0 73.0 110.0 76.2 114.0 76.0 C118.0 75.8 122.3 76.3 126.0 78.0 C129.7 79.7 133.3 82.7 136.0 86.0 C138.7 89.3 141.5 94.3 142.0 98.0 C142.5 101.7 141.0 105.3 139.0 108.0 C137.0 110.7 133.8 112.7 130.0 114.0 C126.2 115.3 120.7 116.3 116.0 116.0 C111.3 115.7 104.3 118.2 102.0 112.0 C99.7 105.8 100.0 85.0 102.0 79.0 Z"],["Biceps","M54.0 114.0 C52.3 113.7 48.7 118.7 47.0 122.0 C45.3 125.3 44.5 129.8 44.0 134.0 C43.5 138.2 43.5 143.2 44.0 147.0 C44.5 150.8 45.7 156.5 47.0 157.0 C48.3 157.5 50.5 153.3 52.0 150.0 C53.5 146.7 55.2 141.3 56.0 137.0 C56.8 132.7 57.3 127.8 57.0 124.0 C56.7 120.2 55.7 114.3 54.0 114.0 Z"],["Biceps","M146.0 114.0 C147.7 113.7 151.3 118.7 153.0 122.0 C154.7 125.3 155.5 129.8 156.0 134.0 C156.5 138.2 156.5 143.2 156.0 147.0 C155.5 150.8 154.3 156.5 153.0 157.0 C151.7 157.5 149.5 153.3 148.0 150.0 C146.5 146.7 144.8 141.3 144.0 137.0 C143.2 132.7 142.7 127.8 143.0 124.0 C143.3 120.2 144.3 114.3 146.0 114.0 Z"],["Forearms","M40.0 160.0 C38.8 159.7 36.5 167.0 35.0 172.0 C33.5 177.0 32.2 184.0 31.0 190.0 C29.8 196.0 28.5 202.7 28.0 208.0 C27.5 213.3 27.2 221.7 28.0 222.0 C28.8 222.3 31.3 215.0 33.0 210.0 C34.7 205.0 36.5 198.0 38.0 192.0 C39.5 186.0 41.7 179.3 42.0 174.0 C42.3 168.7 41.2 160.3 40.0 160.0 Z"],["Forearms","M160.0 160.0 C161.2 159.7 163.5 167.0 165.0 172.0 C166.5 177.0 167.8 184.0 169.0 190.0 C170.2 196.0 171.5 202.7 172.0 208.0 C172.5 213.3 172.8 221.7 172.0 222.0 C171.2 222.3 168.7 215.0 167.0 210.0 C165.3 205.0 163.5 198.0 162.0 192.0 C160.5 186.0 158.3 179.3 158.0 174.0 C157.7 168.7 158.8 160.3 160.0 160.0 Z"],["Forearms","M46.0 166.0 C46.7 167.0 48.2 174.7 48.0 180.0 C47.8 185.3 46.3 192.3 45.0 198.0 C43.7 203.7 41.7 209.3 40.0 214.0 C38.3 218.7 35.5 227.0 35.0 226.0 C34.5 225.0 36.0 214.0 37.0 208.0 C38.0 202.0 39.8 195.7 41.0 190.0 C42.2 184.3 43.2 178.0 44.0 174.0 C44.8 170.0 45.3 165.0 46.0 166.0 Z"],["Forearms","M154.0 166.0 C153.3 167.0 151.8 174.7 152.0 180.0 C152.2 185.3 153.7 192.3 155.0 198.0 C156.3 203.7 158.3 209.3 160.0 214.0 C161.7 218.7 164.5 227.0 165.0 226.0 C165.5 225.0 164.0 214.0 163.0 208.0 C162.0 202.0 160.2 195.7 159.0 190.0 C157.8 184.3 156.8 178.0 156.0 174.0 C155.2 170.0 154.7 165.0 154.0 166.0 Z"],["Abs","M67.0 121.0 C66.2 124.5 69.2 133.5 70.0 140.0 C70.8 146.5 71.0 153.3 72.0 160.0 C73.0 166.7 74.3 174.7 76.0 180.0 C77.7 185.3 80.7 192.7 82.0 192.0 C83.3 191.3 83.7 183.0 84.0 176.0 C84.3 169.0 84.3 158.2 84.0 150.0 C83.7 141.8 83.5 132.2 82.0 127.0 C80.5 121.8 77.5 120.0 75.0 119.0 C72.5 118.0 67.8 117.5 67.0 121.0 Z"],["Abs","M133.0 121.0 C133.8 124.5 130.8 133.5 130.0 140.0 C129.2 146.5 129.0 153.3 128.0 160.0 C127.0 166.7 125.7 174.7 124.0 180.0 C122.3 185.3 119.3 192.7 118.0 192.0 C116.7 191.3 116.3 183.0 116.0 176.0 C115.7 169.0 115.7 158.2 116.0 150.0 C116.3 141.8 116.5 132.2 118.0 127.0 C119.5 121.8 122.5 120.0 125.0 119.0 C127.5 118.0 132.2 117.5 133.0 121.0 Z"],["Quads","M62.0 214.0 C60.0 215.7 58.5 228.0 58.0 236.0 C57.5 244.0 58.0 254.0 59.0 262.0 C60.0 270.0 62.2 278.3 64.0 284.0 C65.8 289.7 68.5 297.3 70.0 296.0 C71.5 294.7 72.5 284.0 73.0 276.0 C73.5 268.0 73.5 256.3 73.0 248.0 C72.5 239.7 71.8 231.7 70.0 226.0 C68.2 220.3 64.0 212.3 62.0 214.0 Z"],["Quads","M138.0 214.0 C140.0 215.7 141.5 228.0 142.0 236.0 C142.5 244.0 142.0 254.0 141.0 262.0 C140.0 270.0 137.8 278.3 136.0 284.0 C134.2 289.7 131.5 297.3 130.0 296.0 C128.5 294.7 127.5 284.0 127.0 276.0 C126.5 268.0 126.5 256.3 127.0 248.0 C127.5 239.7 128.2 231.7 130.0 226.0 C131.8 220.3 136.0 212.3 138.0 214.0 Z"],["Quads","M76.0 207.0 C74.0 208.3 72.5 223.2 72.0 232.0 C71.5 240.8 72.2 251.3 73.0 260.0 C73.8 268.7 75.7 278.7 77.0 284.0 C78.3 289.3 79.5 293.3 81.0 292.0 C82.5 290.7 85.0 283.0 86.0 276.0 C87.0 269.0 87.3 258.7 87.0 250.0 C86.7 241.3 85.8 231.2 84.0 224.0 C82.2 216.8 78.0 205.7 76.0 207.0 Z"],["Quads","M124.0 207.0 C126.0 208.3 127.5 223.2 128.0 232.0 C128.5 240.8 127.8 251.3 127.0 260.0 C126.2 268.7 124.3 278.7 123.0 284.0 C121.7 289.3 120.5 293.3 119.0 292.0 C117.5 290.7 115.0 283.0 114.0 276.0 C113.0 269.0 112.7 258.7 113.0 250.0 C113.3 241.3 114.2 231.2 116.0 224.0 C117.8 216.8 122.0 205.7 124.0 207.0 Z"],["Quads","M90.0 252.0 C91.2 252.3 94.3 261.0 95.0 266.0 C95.7 271.0 95.2 277.3 94.0 282.0 C92.8 286.7 90.0 291.7 88.0 294.0 C86.0 296.3 82.3 298.3 82.0 296.0 C81.7 293.7 85.0 285.3 86.0 280.0 C87.0 274.7 87.3 268.7 88.0 264.0 C88.7 259.3 88.8 251.7 90.0 252.0 Z"],["Quads","M110.0 252.0 C108.8 252.3 105.7 261.0 105.0 266.0 C104.3 271.0 104.8 277.3 106.0 282.0 C107.2 286.7 110.0 291.7 112.0 294.0 C114.0 296.3 117.7 298.3 118.0 296.0 C118.3 293.7 115.0 285.3 114.0 280.0 C113.0 274.7 112.7 268.7 112.0 264.0 C111.3 259.3 111.2 251.7 110.0 252.0 Z"],["Calves","M88.0 310.0 C90.0 309.3 93.8 320.0 95.0 326.0 C96.2 332.0 95.8 340.0 95.0 346.0 C94.2 352.0 91.8 361.0 90.0 362.0 C88.2 363.0 85.2 357.3 84.0 352.0 C82.8 346.7 82.3 337.0 83.0 330.0 C83.7 323.0 86.0 310.7 88.0 310.0 Z"],["Calves","M112.0 310.0 C110.0 309.3 106.2 320.0 105.0 326.0 C103.8 332.0 104.2 340.0 105.0 346.0 C105.8 352.0 108.2 361.0 110.0 362.0 C111.8 363.0 114.8 357.3 116.0 352.0 C117.2 346.7 117.7 337.0 117.0 330.0 C116.3 323.0 114.0 310.7 112.0 310.0 Z"],["Calves","M66.0 308.0 C64.2 309.3 62.3 321.0 62.0 328.0 C61.7 335.0 62.7 344.3 64.0 350.0 C65.3 355.7 68.3 363.7 70.0 362.0 C71.7 360.3 73.5 347.0 74.0 340.0 C74.5 333.0 74.3 325.3 73.0 320.0 C71.7 314.7 67.8 306.7 66.0 308.0 Z"],["Calves","M134.0 308.0 C135.8 309.3 137.7 321.0 138.0 328.0 C138.3 335.0 137.3 344.3 136.0 350.0 C134.7 355.7 131.7 363.7 130.0 362.0 C128.3 360.3 126.5 347.0 126.0 340.0 C125.5 333.0 125.7 325.3 127.0 320.0 C128.3 314.7 132.2 306.7 134.0 308.0 Z"],["Abs","M89.5 121 L95.0 121 Q98.5 121 98.5 124.5 L98.5 133.5 Q98.5 137 95.0 137 L89.5 137 Q86 137 86 133.5 L86 124.5 Q86 121 89.5 121 Z"],["Abs","M105.0 121 L110.5 121 Q114.0 121 114.0 124.5 L114.0 133.5 Q114.0 137 110.5 137 L105.0 137 Q101.5 137 101.5 133.5 L101.5 124.5 Q101.5 121 105.0 121 Z"],["Abs","M89.5 140 L95.0 140 Q98.5 140 98.5 143.5 L98.5 152.5 Q98.5 156 95.0 156 L89.5 156 Q86 156 86 152.5 L86 143.5 Q86 140 89.5 140 Z"],["Abs","M105.0 140 L110.5 140 Q114.0 140 114.0 143.5 L114.0 152.5 Q114.0 156 110.5 156 L105.0 156 Q101.5 156 101.5 152.5 L101.5 143.5 Q101.5 140 105.0 140 Z"],["Abs","M89.5 159 L95.0 159 Q98.5 159 98.5 162.5 L98.5 171.5 Q98.5 175 95.0 175 L89.5 175 Q86 175 86 171.5 L86 162.5 Q86 159 89.5 159 Z"],["Abs","M105.0 159 L110.5 159 Q114.0 159 114.0 162.5 L114.0 171.5 Q114.0 175 110.5 175 L105.0 175 Q101.5 175 101.5 171.5 L101.5 162.5 Q101.5 159 105.0 159 Z"],["Abs","M86.0 178.0 C87.2 176.6 97.2 175.2 98.5 178.0 C99.8 180.8 99.2 203.6 98.5 206.0 C97.8 208.4 93.2 203.4 92.0 202.0 C90.8 200.6 87.1 194.4 86.5 192.0 C85.9 189.6 84.8 179.4 86.0 178.0 Z"],["Abs","M114.0 178.0 C112.8 176.6 102.8 175.2 101.5 178.0 C100.2 180.8 100.8 203.6 101.5 206.0 C102.2 208.4 106.8 203.4 108.0 202.0 C109.2 200.6 112.9 194.4 113.5 192.0 C114.1 189.6 115.2 179.4 114.0 178.0 Z"]],"back":[["Upper back","M100.0 52.0 C97.3 52.0 95.3 57.5 92.0 60.0 C88.7 62.5 84.7 64.7 80.0 67.0 C75.3 69.3 64.7 71.8 64.0 74.0 C63.3 76.2 72.3 76.7 76.0 80.0 C79.7 83.3 83.0 88.7 86.0 94.0 C89.0 99.3 91.7 106.0 94.0 112.0 C96.3 118.0 98.0 130.0 100.0 130.0 C102.0 130.0 103.7 118.0 106.0 112.0 C108.3 106.0 111.0 99.3 114.0 94.0 C117.0 88.7 120.3 83.3 124.0 80.0 C127.7 76.7 136.7 76.2 136.0 74.0 C135.3 71.8 124.7 69.3 120.0 67.0 C115.3 64.7 111.3 62.5 108.0 60.0 C104.7 57.5 102.7 52.0 100.0 52.0 Z"],["Rear delts","M64.0 75.0 C61.7 73.8 55.3 74.2 52.0 76.0 C48.7 77.8 45.7 81.7 44.0 86.0 C42.3 90.3 41.8 96.7 42.0 102.0 C42.2 107.3 43.3 117.7 45.0 118.0 C46.7 118.3 49.8 108.3 52.0 104.0 C54.2 99.7 55.7 95.5 58.0 92.0 C60.3 88.5 65.0 85.8 66.0 83.0 C67.0 80.2 66.3 76.2 64.0 75.0 Z"],["Rear delts","M136.0 75.0 C138.3 73.8 144.7 74.2 148.0 76.0 C151.3 77.8 154.3 81.7 156.0 86.0 C157.7 90.3 158.2 96.7 158.0 102.0 C157.8 107.3 156.7 117.7 155.0 118.0 C153.3 118.3 150.2 108.3 148.0 104.0 C145.8 99.7 144.3 95.5 142.0 92.0 C139.7 88.5 135.0 85.8 134.0 83.0 C133.0 80.2 133.7 76.2 136.0 75.0 Z"],["Upper back","M68.0 87.0 C65.0 87.7 62.7 93.5 62.0 97.0 C61.3 100.5 61.7 105.5 64.0 108.0 C66.3 110.5 72.5 112.7 76.0 112.0 C79.5 111.3 84.3 107.2 85.0 104.0 C85.7 100.8 82.8 95.8 80.0 93.0 C77.2 90.2 71.0 86.3 68.0 87.0 Z"],["Upper back","M132.0 87.0 C135.0 87.7 137.3 93.5 138.0 97.0 C138.7 100.5 138.3 105.5 136.0 108.0 C133.7 110.5 127.5 112.7 124.0 112.0 C120.5 111.3 115.7 107.2 115.0 104.0 C114.3 100.8 117.2 95.8 120.0 93.0 C122.8 90.2 129.0 86.3 132.0 87.0 Z"],["Lats","M60.0 110.0 C58.0 111.8 56.0 120.7 56.0 127.0 C56.0 133.3 57.7 141.2 60.0 148.0 C62.3 154.8 65.8 162.0 70.0 168.0 C74.2 174.0 81.8 184.7 85.0 184.0 C88.2 183.3 88.3 171.3 89.0 164.0 C89.7 156.7 89.3 147.3 89.0 140.0 C88.7 132.7 88.8 124.2 87.0 120.0 C85.2 115.8 81.2 115.7 78.0 115.0 C74.8 114.3 71.0 116.8 68.0 116.0 C65.0 115.2 62.0 108.2 60.0 110.0 Z"],["Lats","M140.0 110.0 C142.0 111.8 144.0 120.7 144.0 127.0 C144.0 133.3 142.3 141.2 140.0 148.0 C137.7 154.8 134.2 162.0 130.0 168.0 C125.8 174.0 118.2 184.7 115.0 184.0 C111.8 183.3 111.7 171.3 111.0 164.0 C110.3 156.7 110.7 147.3 111.0 140.0 C111.3 132.7 111.2 124.2 113.0 120.0 C114.8 115.8 118.8 115.7 122.0 115.0 C125.2 114.3 129.0 116.8 132.0 116.0 C135.0 115.2 138.0 108.2 140.0 110.0 Z"],["Lower back","M92.0 133.0 C93.3 131.7 96.8 140.8 98.0 148.0 C99.2 155.2 99.0 167.3 99.0 176.0 C99.0 184.7 99.2 195.7 98.0 200.0 C96.8 204.3 93.3 205.3 92.0 202.0 C90.7 198.7 90.3 187.7 90.0 180.0 C89.7 172.3 89.7 163.8 90.0 156.0 C90.3 148.2 90.7 134.3 92.0 133.0 Z"],["Lower back","M108.0 133.0 C106.7 131.7 103.2 140.8 102.0 148.0 C100.8 155.2 101.0 167.3 101.0 176.0 C101.0 184.7 100.8 195.7 102.0 200.0 C103.2 204.3 106.7 205.3 108.0 202.0 C109.3 198.7 109.7 187.7 110.0 180.0 C110.3 172.3 110.3 163.8 110.0 156.0 C109.7 148.2 109.3 134.3 108.0 133.0 Z"],["Triceps","M50.0 106.0 C47.7 105.3 43.8 110.0 42.0 114.0 C40.2 118.0 39.3 124.5 39.0 130.0 C38.7 135.5 39.2 142.0 40.0 147.0 C40.8 152.0 42.3 159.3 44.0 160.0 C45.7 160.7 48.2 155.2 50.0 151.0 C51.8 146.8 54.0 140.5 55.0 135.0 C56.0 129.5 56.8 122.8 56.0 118.0 C55.2 113.2 52.3 106.7 50.0 106.0 Z"],["Triceps","M150.0 106.0 C152.3 105.3 156.2 110.0 158.0 114.0 C159.8 118.0 160.7 124.5 161.0 130.0 C161.3 135.5 160.8 142.0 160.0 147.0 C159.2 152.0 157.7 159.3 156.0 160.0 C154.3 160.7 151.8 155.2 150.0 151.0 C148.2 146.8 146.0 140.5 145.0 135.0 C144.0 129.5 143.2 122.8 144.0 118.0 C144.8 113.2 147.7 106.7 150.0 106.0 Z"],["Forearms","M40.0 160.0 C38.8 159.7 36.5 167.0 35.0 172.0 C33.5 177.0 32.2 184.0 31.0 190.0 C29.8 196.0 28.5 202.7 28.0 208.0 C27.5 213.3 27.2 221.7 28.0 222.0 C28.8 222.3 31.3 215.0 33.0 210.0 C34.7 205.0 36.5 198.0 38.0 192.0 C39.5 186.0 41.7 179.3 42.0 174.0 C42.3 168.7 41.2 160.3 40.0 160.0 Z"],["Forearms","M160.0 160.0 C161.2 159.7 163.5 167.0 165.0 172.0 C166.5 177.0 167.8 184.0 169.0 190.0 C170.2 196.0 171.5 202.7 172.0 208.0 C172.5 213.3 172.8 221.7 172.0 222.0 C171.2 222.3 168.7 215.0 167.0 210.0 C165.3 205.0 163.5 198.0 162.0 192.0 C160.5 186.0 158.3 179.3 158.0 174.0 C157.7 168.7 158.8 160.3 160.0 160.0 Z"],["Forearms","M46.0 166.0 C46.7 167.0 48.2 174.7 48.0 180.0 C47.8 185.3 46.3 192.3 45.0 198.0 C43.7 203.7 41.7 209.3 40.0 214.0 C38.3 218.7 35.5 227.0 35.0 226.0 C34.5 225.0 36.0 214.0 37.0 208.0 C38.0 202.0 39.8 195.7 41.0 190.0 C42.2 184.3 43.2 178.0 44.0 174.0 C44.8 170.0 45.3 165.0 46.0 166.0 Z"],["Forearms","M154.0 166.0 C153.3 167.0 151.8 174.7 152.0 180.0 C152.2 185.3 153.7 192.3 155.0 198.0 C156.3 203.7 158.3 209.3 160.0 214.0 C161.7 218.7 164.5 227.0 165.0 226.0 C165.5 225.0 164.0 214.0 163.0 208.0 C162.0 202.0 160.2 195.7 159.0 190.0 C157.8 184.3 156.8 178.0 156.0 174.0 C155.2 170.0 154.7 165.0 154.0 166.0 Z"],["Glutes","M68.0 197.0 C64.2 199.3 62.0 204.3 61.0 209.0 C60.0 213.7 60.5 220.2 62.0 225.0 C63.5 229.8 66.0 235.5 70.0 238.0 C74.0 240.5 81.3 240.7 86.0 240.0 C90.7 239.3 95.8 238.3 98.0 234.0 C100.2 229.7 99.0 219.5 99.0 214.0 C99.0 208.5 100.5 204.2 98.0 201.0 C95.5 197.8 89.0 195.7 84.0 195.0 C79.0 194.3 71.8 194.7 68.0 197.0 Z"],["Glutes","M132.0 197.0 C135.8 199.3 138.0 204.3 139.0 209.0 C140.0 213.7 139.5 220.2 138.0 225.0 C136.5 229.8 134.0 235.5 130.0 238.0 C126.0 240.5 118.7 240.7 114.0 240.0 C109.3 239.3 104.2 238.3 102.0 234.0 C99.8 229.7 101.0 219.5 101.0 214.0 C101.0 208.5 99.5 204.2 102.0 201.0 C104.5 197.8 111.0 195.7 116.0 195.0 C121.0 194.3 128.2 194.7 132.0 197.0 Z"],["Hamstrings","M63.0 245.0 C61.3 248.3 60.0 258.2 60.0 265.0 C60.0 271.8 61.3 280.5 63.0 286.0 C64.7 291.5 68.0 299.0 70.0 298.0 C72.0 297.0 74.2 287.0 75.0 280.0 C75.8 273.0 75.8 261.8 75.0 256.0 C74.2 250.2 72.0 246.8 70.0 245.0 C68.0 243.2 64.7 241.7 63.0 245.0 Z"],["Hamstrings","M137.0 245.0 C138.7 248.3 140.0 258.2 140.0 265.0 C140.0 271.8 138.7 280.5 137.0 286.0 C135.3 291.5 132.0 299.0 130.0 298.0 C128.0 297.0 125.8 287.0 125.0 280.0 C124.2 273.0 124.2 261.8 125.0 256.0 C125.8 250.2 128.0 246.8 130.0 245.0 C132.0 243.2 135.3 241.7 137.0 245.0 Z"],["Hamstrings","M80.0 245.0 C77.7 248.8 77.8 260.2 78.0 268.0 C78.2 275.8 79.3 287.7 81.0 292.0 C82.7 296.3 85.8 296.7 88.0 294.0 C90.2 291.3 92.8 282.3 94.0 276.0 C95.2 269.7 95.3 261.2 95.0 256.0 C94.7 250.8 94.5 246.8 92.0 245.0 C89.5 243.2 82.3 241.2 80.0 245.0 Z"],["Hamstrings","M120.0 245.0 C122.3 248.8 122.2 260.2 122.0 268.0 C121.8 275.8 120.7 287.7 119.0 292.0 C117.3 296.3 114.2 296.7 112.0 294.0 C109.8 291.3 107.2 282.3 106.0 276.0 C104.8 269.7 104.7 261.2 105.0 256.0 C105.3 250.8 105.5 246.8 108.0 245.0 C110.5 243.2 117.7 241.2 120.0 245.0 Z"],["Calves","M67.0 307.0 C65.2 309.3 61.7 317.0 61.0 323.0 C60.3 329.0 61.5 338.0 63.0 343.0 C64.5 348.0 67.8 352.7 70.0 353.0 C72.2 353.3 75.0 350.0 76.0 345.0 C77.0 340.0 76.7 329.0 76.0 323.0 C75.3 317.0 73.5 311.7 72.0 309.0 C70.5 306.3 68.8 304.7 67.0 307.0 Z"],["Calves","M133.0 307.0 C134.8 309.3 138.3 317.0 139.0 323.0 C139.7 329.0 138.5 338.0 137.0 343.0 C135.5 348.0 132.2 352.7 130.0 353.0 C127.8 353.3 125.0 350.0 124.0 345.0 C123.0 340.0 123.3 329.0 124.0 323.0 C124.7 317.0 126.5 311.7 128.0 309.0 C129.5 306.3 131.2 304.7 133.0 307.0 Z"],["Calves","M82.0 307.0 C80.3 310.0 79.2 318.7 79.0 325.0 C78.8 331.3 79.7 340.3 81.0 345.0 C82.3 349.7 85.0 353.3 87.0 353.0 C89.0 352.7 91.8 348.0 93.0 343.0 C94.2 338.0 94.7 329.0 94.0 323.0 C93.3 317.0 91.0 309.7 89.0 307.0 C87.0 304.3 83.7 304.0 82.0 307.0 Z"],["Calves","M118.0 307.0 C119.7 310.0 120.8 318.7 121.0 325.0 C121.2 331.3 120.3 340.3 119.0 345.0 C117.7 349.7 115.0 353.3 113.0 353.0 C111.0 352.7 108.2 348.0 107.0 343.0 C105.8 338.0 105.3 329.0 106.0 323.0 C106.7 317.0 109.0 309.7 111.0 307.0 C113.0 304.3 116.3 304.0 118.0 307.0 Z"]],"marks":{"front":{"Upper back":[100.0,67.5,36.0,14.5],"Shoulders":[100.0,94.5,67.0,32.5],"Chest":[100.0,96.0,51.0,29.0],"Biceps":[100.0,135.5,65.0,30.5],"Forearms":[100.0,193.0,81.0,42.0],"Abs":[100.0,162.5,42.0,52.5],"Quads":[100.0,251.5,51.0,53.5],"Calves":[100.0,335.0,47.0,36.0]},"back":{"Upper back":[100.0,91.0,47.0,48.0],"Rear delts":[100.0,96.5,67.0,30.5],"Lats":[100.0,147.0,53.0,46.0],"Lower back":[100.0,167.5,19.0,43.5],"Triceps":[100.0,133.0,70.0,36.0],"Forearms":[100.0,193.0,81.0,42.0],"Glutes":[100.0,217.5,48.0,31.5],"Hamstrings":[100.0,271.5,49.0,35.5],"Calves":[100.0,330.0,48.0,32.0]}}};
+// Colour scale: red (sore) → amber → green (recovered), slightly deeper on the light theme.
+const STOPS_LIGHT = [[0, [222, 72, 56]], [50, [222, 152, 30]], [100, [58, 150, 90]]];
+const STOPS_DARK = [[0, [255, 84, 66]], [50, [255, 176, 40]], [100, [70, 200, 110]]];
+function recoveryShade(pct) {
+  const st = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? STOPS_DARK : STOPS_LIGHT;
+  for (let i = 1; i < st.length; i++) {
+    const [p1, c1] = st[i - 1], [p2, c2] = st[i];
+    if (pct <= p2) { const t = (pct - p1) / (p2 - p1); return `rgb(${c1.map((v, k) => Math.round(v + (c2[k] - v) * t)).join(',')})`; }
+  }
+  return `rgb(${st[st.length - 1][1].join(',')})`;
 }
+
+/* ---------- hand-drawn marks ---------- */
+// A small seeded random generator, so each mark wobbles the same way every time it is drawn
+function rng(seed) { let x = (seed * 9301 + 49297) % 233280 || 1; return () => (x = (x * 9301 + 49297) % 233280) / 233280; }
+// A loose pen circle that overshoots where it started
+function penCircle(cx, cy, rx, ry, seed = 1, turns = 1.12) {
+  const r = rng(seed), n = 40, start = r() * Math.PI * 2, pts = [];
+  const drift = Array.from({ length: 6 }, () => (r() - 0.5) * 0.07);
+  for (let i = 0; i <= Math.floor(n * turns); i++) {
+    const a = start + (i / n) * Math.PI * 2;
+    const k = 1 + drift[Math.floor((i / n) * 5) % 6] * Math.sin(a * 2 + seed) + 0.045 * (i / n);
+    pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+  }
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    d += ` Q${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+  }
+  return d;
+}
+const PEN_TICK = 'M0 6 Q3 8 5 12 Q9 3 16 -2';
+const penTick = (label = 'done') => `<svg class="pen" width="22" height="18" viewBox="-2 -4 22 18" role="img" aria-label="${label}"><path pathLength="1" d="${PEN_TICK}"/></svg>`;
+const MONO = '<svg width="26" height="26" viewBox="0 0 34 40" aria-hidden="true"><path d="M9 4 C7 14 5.5 25 6.5 33 C7.2 37.5 12 38.5 21 35.5"/><path d="M18 7 C16 17 14.8 27 16 33.5 C16.8 37.2 22.5 37.2 31 33"/></svg>';
+const ARROW = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+/* ---------- small building blocks ---------- */
+// A sentence where the important words are in ink and the rest in grey: [['Good morning. ', 1], ['You have…', 0]]
+const sentence = (parts, cls = '') => `<h1 class="sentence ${cls}">${parts.map(([t, strong]) => `<span class="${strong ? 'ink' : 'soft'}">${t}</span>`).join('')}</h1>`;
+const topline = (left, right) => `<div class="topline"><span>${left}</span><span>${right}</span></div>`;
+const button = (label, attrs, cls = '') => `<button class="pill ${cls}" ${attrs}><span>${label}</span>${ARROW}</button>`;
+const listJoin = (xs) => xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+const timesWord = (n) => ['not yet', 'once', 'twice'][n] || `${n} times`;
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// When a muscle will be ready, in words
+function readyWhen(r, now = Date.now()) {
+  if (r.pct >= 90) return 'ready now';
+  const hours = (r.readyAt - now) / 3600000;
+  const days = Math.round((startOfDay(r.readyAt) - startOfDay(now)) / DAY);
+  if (days <= 0) return hours < 1.5 ? 'ready within the hour' : `ready in ~${Math.round(hours)}h`;
+  if (days === 1) return 'ready tomorrow';
+  if (days < 7) return 'ready ' + new Date(r.readyAt).toLocaleDateString('en-GB', { weekday: 'long' });
+  return 'ready in a week or so';
+}
+// Plain-language body groups for sentences
+const BODY_GROUPS = [
+  ['legs', ['Quads', 'Hamstrings', 'Glutes', 'Calves'], 'are'],
+  ['back', ['Lats', 'Upper back', 'Rear delts'], 'is'],
+  ['chest and shoulders', ['Chest', 'Shoulders'], 'are'],
+  ['arms', ['Biceps', 'Triceps', 'Forearms'], 'are'],
+  ['core', ['Abs', 'Lower back'], 'is']
+];
+function groupStates(rec) {
+  const by = Object.fromEntries(rec.map((r) => [r.name, r]));
+  return BODY_GROUPS.map(([name, ms, verb]) => ({ name, verb, min: Math.min(...ms.map((m) => by[m].pct)) }));
+}
+
+/* ---------- caption bar ---------- */
+let caption = {};
+function renderCaption() {
+  const el = document.getElementById('caption');
+  const c = caption || {};
+  const pill = c.pill ? (c.pill.href ? `<a class="cap-pill" href="${c.pill.href}">${esc(c.pill.label)}</a>` : `<button class="cap-pill" ${c.pill.attrs}>${esc(c.pill.label)}</button>`) : '';
+  el.innerHTML = `<div class="cap-fill" data-capfill style="width:${c.progress != null ? c.progress : 0}%"></div>
+    <span class="cap-title" data-captitle>${c.title || ''}</span><span class="cap-sub" data-capsub>${c.sub || ''}</span>${pill}`;
+  el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap');
+}
+
+/* ---------- body diagram ---------- */
+let selectedMuscle = null;
+const isDark = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+function anatomySvg(rec, opts = {}) {
+  const by = Object.fromEntries(rec.map((r) => [r.name, r]));
+  const mini = !!opts.mini;
+  const line = isDark() ? '#55555A' : '#A9A79F', fill = isDark() ? '#111112' : '#F3F2EE';
+  const shape = ([m, d]) => {
+    const r = by[m]; const sel = !mini && selectedMuscle === m;
+    const op = (0.92 - 0.45 * (r.pct / 100)).toFixed(2);
+    const act = mini ? '' : ` data-action="muscle-pick" data-m="${esc(m)}" class="mus"`;
+    return `<path d="${d}" fill="${recoveryShade(r.pct)}" fill-opacity="${sel ? 1 : op}" stroke="${sel ? 'currentColor' : line}" stroke-width="${sel ? 1.8 : 0.8}" stroke-linejoin="round"${act}>${mini ? '' : `<title>${esc(m)} ${r.pct}%</title>`}</path>`;
+  };
+  // the pen circle goes around the selected muscle, or the sorest one
+  let mark = '';
+  if (!mini && opts.mark) {
+    const m = opts.mark.name;
+    const view = BODY.marks.front[m] && (!BODY.marks.back[m] || BODY.front.some(([x]) => x === m)) ? 'front' : 'back';
+    const box = BODY.marks[view][m];
+    if (box) {
+      const x0 = view === 'front' ? 0 : 220;
+      mark = `<path class="pen" pathLength="1" d="${penCircle(box[0] + x0, box[1], box[2], box[3], m.length)}"/>`;
+      if (opts.mark.note) mark += `<text class="pen-note" x="${x0 + box[0] + box[2] - 6}" y="${box[1] - box[3] - 4}" transform="rotate(-4 ${x0 + box[0]} ${box[1]})">${esc(opts.mark.note)}</text>`;
+    }
+  }
+  const figure = (parts, x) => `<g transform="translate(${x} 0)"><path d="${BODY.outline}" fill="${fill}" stroke="${line}" stroke-width="1.2"/>${parts.map(shape).join('')}</g>`;
+  return `<svg class="${mini ? 'anatomy-mini' : 'anatomy'}" viewBox="-6 -14 432 448" ${mini ? 'aria-hidden="true"' : 'role="img" aria-label="Body coloured from red (sore) to green (recovered)"'}>
+    ${figure(BODY.front, 0)}${figure(BODY.back, 220)}${mark}</svg>`;
+}
+
+/* ---------- views ---------- */
 function greeting() {
   const h = new Date().getHours();
-  return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
-function viewToday() {
-  const now = Date.now();
-  const today0 = startOfDay(now);
-  // This calendar week, Monday to Sunday
-  const monday = today0 - ((new Date(today0).getDay() + 6) % 7) * DAY;
-  const days = [];
-  for (let i = 0; i < 7; i++) {
-    const d0 = monday + i * DAY;
-    const on = db.workouts.some((w) => startOfDay(w.end || w.start) === d0);
-    const cls = d0 === today0 ? 'today' : d0 > today0 ? 'future' : '';
-    days.push(`<div class="${cls}"><span>${'MTWTFSS'[i]}</span><i class="${on ? 'on' : ''}">${new Date(d0).getDate()}</i></div>`);
-  }
-  const recentWeek = db.workouts.filter((w) => (w.end || w.start) >= monday);
-  const vol = recentWeek.reduce((t, w) => t + volume(w), 0);
-  const prs = recentWeek.reduce((t, w) => t + (w.prs || 0), 0);
-  const rec = recovery();
-
-  // Suggested: the next routine in rotation, unless its muscles are still sore and another one is ready
+function nextRoutine(rec) {
   let next = db.routines[0];
   const lastW = [...db.workouts].reverse().find((w) => w.routineId && db.routines.some((r) => r.id === w.routineId));
-  if (lastW) {
-    const i = db.routines.findIndex((r) => r.id === lastW.routineId);
-    next = db.routines[(i + 1) % db.routines.length];
-  }
+  if (lastW) { const i = db.routines.findIndex((r) => r.id === lastW.routineId); next = db.routines[(i + 1) % db.routines.length]; }
   if (next) {
     const nr = routineReadiness(next, rec);
     const best = db.routines.map((r) => ({ r, ready: routineReadiness(r, rec) })).filter((x) => x.ready).sort((a, b) => b.ready.pct - a.ready.pct)[0];
     if (nr && nr.pct < 60 && best && best.ready.pct >= 80) next = best.r;
   }
-  const lastDone = (rid) => { const w = [...db.workouts].reverse().find((x) => x.routineId === rid); return w ? 'last done ' + relDay(w.end || w.start) : 'not done yet'; };
-  const tired = rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct);
+  return next;
+}
 
-  let hero;
-  if (db.active) {
-    const a = db.active;
-    const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
-    hero = `<div class="card hero">
-      <div class="label-accent">In progress</div>
-      <div class="hero-title">${esc(a.name)}</div>
-      <div class="muted">${doneSets(a).length} of ${total} sets done · <span data-clock>${clock(Date.now() - a.start)}</span></div>
-      <a class="btn primary block" href="#/workout">${icon.play} Resume workout</a></div>`;
-  } else if (next) {
-    const ready = routineReadiness(next, rec);
-    hero = `<div class="card hero">
-      <div class="hero-top">
-        <div class="hero-text">
-          <div class="label-accent">Suggested today</div>
-          <div class="hero-title">${esc(next.name)}</div>
-          <div class="muted hero-meta">${next.exercises.length} exercises · ${lastDone(next.id)}</div>
-          ${ready && ready.sore.length ? `<div class="hero-sore"><span class="dot" style="background:${recoveryColor(rec.find((r) => r.name === ready.sore[0]).pct)}"></span>${esc(ready.sore.join(', '))} still recovering</div>` : ''}
-        </div>
-        ${ready ? readinessRing(ready.pct) : ''}
-      </div>
-      <button class="btn primary block" data-action="start" data-id="${next.id}">${icon.play} Start workout</button>
-      <button class="link-btn" data-action="start-empty" style="align-self:center">or start an empty workout</button></div>`;
-  } else {
-    hero = `<div class="card hero"><div class="label-accent">Get started</div>
-      <div class="hero-title">Your first routine</div>
-      <div class="muted">Build a routine, or just start lifting and add exercises as you go.</div>
-      <a class="btn primary block" href="#/routine/new">Build a routine</a>
-      <button class="btn block" data-action="start-empty">Start an empty workout</button></div>`;
+function viewToday() {
+  const now = Date.now(), today0 = startOfDay(now);
+  const monday = today0 - ((new Date(today0).getDay() + 6) % 7) * DAY;
+  const weekW = db.workouts.filter((w) => (w.end || w.start) >= monday);
+  const rec = recovery();
+  const groups = groupStates(rec);
+  const fresh = groups.filter((g) => g.min >= 90);
+  const sore = groups.filter((g) => g.min < 60).sort((a, b) => a.min - b.min);
+  const next = nextRoutine(rec);
+
+  // the sentence
+  const parts = [[greeting() + '. ', 1]];
+  if (!db.workouts.length && !db.active) parts.push(['Let’s get your ', 0], ['first workout ', 1], ['in.', 0]);
+  else {
+    parts.push(['You’ve trained ', 0], [timesWord(weekW.length) + ' ', 1], ['this week', 0]);
+    if (fresh.length && fresh.length < groups.length) parts.push([', and your ', 0], [listJoin(fresh.slice(0, 2).map((g) => g.name)) + ' ' + (fresh.length > 1 ? 'are' : fresh[0].verb) + ' fresh.', 1]);
+    else if (fresh.length === groups.length) parts.push([', and ', 0], ['everything is fresh.', 1]);
+    else if (sore.length) parts.push(['. Your ', 0], [sore[0].name + ' ', 1], ['could use a rest.', 0]);
+    else parts.push(['.', 0]);
   }
 
-  const recent = [...db.workouts].reverse().slice(0, 5).map((w) => `
-    <a class="line-item" href="#/history/${w.id}">
-      <div class="grow"><div class="title">${esc(w.name)}</div>
-      <div class="sub">${dateLong(w.end || w.start)} · ${minutes((w.end || w.start) - w.start)} · ${fmt(Math.round(volume(w)))} ${unit()}</div></div>
-      ${w.prs ? `<span class="badge">${w.prs} PR${w.prs > 1 ? 's' : ''}</span>` : ''}
-      <span class="chev">${icon.chev}</span>
-    </a>`).join('');
+  // week: pen circles on the days you trained
+  let week = '';
+  for (let i = 0; i < 7; i++) {
+    const d0 = monday + i * DAY;
+    const on = db.workouts.some((w) => startOfDay(w.end || w.start) === d0);
+    const circle = on ? `<svg class="pen" width="40" height="34" viewBox="0 0 40 34" aria-hidden="true"><path pathLength="1" d="${penCircle(20, 17, 15, 12, i + 3)}"/></svg>` : '';
+    week += `<div class="${d0 === today0 ? 'today' : d0 > today0 ? 'future' : ''}"><span>${'MTWTFSS'[i]}</span><b aria-label="${on ? 'trained' : ''}">${new Date(d0).getDate()}${circle}</b></div>`;
+  }
+
+  let frame;
+  if (db.active) {
+    const a = db.active, total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
+    frame = `<div class="frame">
+      <div class="frame-head"><span>In progress</span><span><span data-clock>${clock(now - a.start)}</span> · ${doneSets(a).length} of ${total} sets</span></div>
+      <div class="frame-title">${esc(a.name)}</div>
+      <a class="pill" href="#/workout"><span>Back to it</span>${ARROW}</a></div>`;
+    caption = { title: esc(a.name), sub: `<span data-clock>${clock(now - a.start)}</span> · ${doneSets(a).length}/${total} sets`, pill: { label: 'Resume', href: '#/workout' } };
+  } else if (next) {
+    const ready = routineReadiness(next, rec);
+    frame = `<div class="frame">
+      <div class="frame-head"><span>Suggested</span><span>${ready ? ready.pct + '% recovered' : ''}</span></div>
+      <div class="frame-row">
+        <div class="grow"><div class="frame-title">${esc(next.name)}</div>
+        <p class="frame-text">${next.exercises.map((e) => esc(e.name)).join(', ')}.</p></div>
+        <a href="#/recovery" class="frame-body" aria-label="See your body">${anatomySvg(rec, { mini: true })}</a>
+      </div>
+      ${button('Start ' + esc(next.name), `data-action="start" data-id="${next.id}"`)}
+      <button class="text-link" data-action="start-empty">or start an empty workout</button></div>`;
+    const fr = fresh.length ? cap(listJoin(fresh.slice(0, 2).map((g) => g.name))) + ' ready' : '';
+    caption = { title: esc(next.name), sub: [fr, ready && ready.pct < 100 ? `${ready.pct}% recovered` : ''].filter(Boolean).join(' · '), pill: { label: 'Start', attrs: `data-action="start" data-id="${next.id}"` } };
+  } else {
+    frame = `<div class="frame"><div class="frame-title">Your first routine</div>
+      <p class="frame-text">Build a routine, or just start lifting and add exercises as you go.</p>
+      <a class="pill" href="#/routine/new"><span>Build a routine</span>${ARROW}</a>
+      <button class="text-link" data-action="start-empty">or start an empty workout</button></div>`;
+    caption = { title: 'Lift Log', sub: 'Nothing planned yet', pill: { label: 'New', href: '#/routine/new' } };
+  }
+
+  const recent = [...db.workouts].reverse().slice(0, 4).map((w) => `
+    <a class="row" href="#/history/${w.id}"><span class="row-main">${esc(w.name)}</span>
+    <span class="row-meta">${relDay(w.end || w.start)} · ${minutes((w.end || w.start) - w.start)}${w.prs ? ` · <span class="hand">${w.prs} PR${w.prs > 1 ? 's' : ''}!</span>` : ''}</span></a>`).join('');
 
   return `
-    <div class="page-head">
-      <div><div class="eyebrow">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-      <h1 class="display">${greeting()}</h1></div>
-      <a class="icon-btn" href="#/settings" aria-label="Settings">${icon.gear}</a>
-    </div>
-    <div class="week" aria-label="Workouts this week, Monday to Sunday">${days.join('')}</div>
-    ${hero}
-    <div class="section-head" style="margin-bottom:-12px"><h2>This week</h2></div>
-    <div class="big-stats">
-      <div><b>${recentWeek.length}</b><span>workouts</span></div>
-      <div><b>${vol >= 10000 ? fmt(Math.round(vol / 100) / 10) + 't' : fmt(Math.round(vol))}</b><span>${vol >= 10000 ? 'lifted' : unit() + ' lifted'}</span></div>
-      <div><b>${prs}</b><span>new bests</span></div>
-    </div>
-    ${tired.length ? `<section>
-      <div class="section-head"><h2>Still recovering</h2><a href="#/recovery">Body</a></div>
-      <a class="rec-list" href="#/recovery">${tired.slice(0, 3).map(recoveryBar).join('')}</a></section>` : ''}
-    <section>
-      <div class="section-head"><h2>Recent</h2>${db.workouts.length ? '<a href="#/progress">Progress</a>' : ''}</div>
-      ${recent ? `<div class="lines">${recent}</div>` : '<div class="empty">Finished workouts will show up here.</div>'}
-    </section>`;
+    ${topline('Lift Log', new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}
+    ${sentence(parts)}
+    <div class="week" aria-label="This week, Monday to Sunday">${week}</div>
+    ${frame}
+    ${recent ? `<section><div class="label">Recently</div><div class="rows">${recent}</div></section>` : ''}
+    <footer class="signoff"><span>Simply a matter of showing up.</span><a href="#/settings">Settings</a></footer>`;
 }
 
 let routineFilter = 'All';
@@ -389,161 +483,162 @@ function viewRoutines() {
   const folders = ['All', ...new Set(db.routines.map((r) => r.folder).filter(Boolean))];
   if (!folders.includes(routineFilter)) routineFilter = 'All';
   const list = db.routines.filter((r) => routineFilter === 'All' || r.folder === routineFilter);
+  const rec = recovery();
+  const next = nextRoutine(rec);
   const lastDone = (rid) => { const w = [...db.workouts].reverse().find((x) => x.routineId === rid); return w ? 'last ' + relDay(w.end || w.start) : 'not done yet'; };
+  caption = { title: `${db.routines.length} routine${db.routines.length === 1 ? '' : 's'}`, sub: next ? `${esc(next.name)} is next` : '', pill: { label: 'New', href: '#/routine/new' } };
   return `
-    <div class="page-head">
-      <h1 class="display">Routines</h1>
-      <a class="icon-btn" href="#/routine/new" aria-label="New routine">${icon.plus}</a>
-    </div>
-    ${folders.length > 2 ? `<div class="chips">${folders.map((f) => `<button class="chip ${f === routineFilter ? 'on' : ''}" data-action="filter" data-folder="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
-    ${list.length ? `<div class="lines">${list.map((r) => `
-      <div class="line-item routine-row">
-        <a class="grow" href="#/routine/${r.id}" style="text-decoration:none;color:inherit">
-          <div class="name">${esc(r.name)}</div>
-          <div class="sub">${r.exercises.length} exercises · ${r.exercises.reduce((t, e) => t + (+e.sets || 0), 0)} sets · ${lastDone(r.id)}</div>
-          <div class="list">${r.exercises.map((e) => esc(e.name)).join(', ') || 'No exercises yet'}</div>
+    ${topline('Routines', `${db.routines.length} saved`)}
+    ${sentence(db.routines.length ? [['You have ', 0], [`${db.routines.length} routine${db.routines.length === 1 ? '' : 's'}. `, 1], ...(next ? [[next.name, 1], [' is next.', 0]] : [])] : [['No routines yet. ', 1], ['Build one below.', 0]])}
+    ${folders.length > 2 ? `<p class="commas">${folders.map((f) => `<button class="${f === routineFilter ? 'on' : ''}" data-action="filter" data-folder="${esc(f)}">${esc(f)}</button>`).join(', ')}</p>` : ''}
+    <div class="rows">${list.map((r) => {
+      const ready = routineReadiness(r, rec);
+      return `<div class="routine">
+        <a href="#/routine/${r.id}" class="routine-main">
+          <span class="routine-name">${esc(r.name)}</span>
+          <span class="routine-ex">${r.exercises.map((e) => esc(e.name)).join(', ') || 'No exercises yet'}.</span>
+          <span class="row-meta">${r.exercises.reduce((t, e) => t + (+e.sets || 0), 0)} sets · ${lastDone(r.id)}${ready ? ` · <span style="color:${recoveryColor(ready.pct)}">${ready.pct}% recovered</span>` : ''}</span>
         </a>
-        <button class="play" data-action="start" data-id="${r.id}" aria-label="Start ${esc(r.name)}">${icon.play}</button>
-      </div>`).join('')}</div>` : '<div class="empty">No routines yet. Tap + to build one.</div>'}
-    <a class="btn ghost block" href="#/routine/new">+ Build a new routine</a>`;
+        <button class="go" data-action="start" data-id="${r.id}" aria-label="Start ${esc(r.name)}">Start ${ARROW}</button>
+      </div>`;
+    }).join('')}</div>
+    <a class="pill ghost" href="#/routine/new"><span>Build a new routine</span>${ARROW}</a>`;
 }
 
 let draft = null; // routine being edited
-let musclePickerOpen = ''; // key of the exercise whose muscle chips are showing
+let musclePickerOpen = '';
 function musclePicker(name, i) {
   if (!name.trim()) return '';
   const mm = musclesFor(name);
-  const summary = mm.p.length ? esc(mm.p.join(', ')) + (mm.s.length ? `<span class="muted"> + ${esc(mm.s.join(', '))}</span>` : '') : '<span class="muted">Muscles not set</span>';
+  const summary = mm.p.length ? esc(mm.p.join(', ')) + (mm.s.length ? `<span class="soft">, helped by ${esc(mm.s.join(', '))}</span>` : '') : '<span class="soft">Muscles not set</span>';
   const open = musclePickerOpen === String(i);
   return `<button class="muscle-line" data-action="muscles-toggle" data-i="${esc(i)}" aria-expanded="${open}">
-      <span class="mini-label" style="flex:none">Works</span><span class="grow">${summary}</span><span class="link">${open ? 'Done' : 'Change'}</span></button>
+      <span class="grow">Works ${summary}</span><span class="link">${open ? 'Done' : 'Change'}</span></button>
     ${open ? `<div class="mchips">${MUSCLE_NAMES.map((m) => {
       const st = mm.p.includes(m) ? 'p' : mm.s.includes(m) ? 's' : '';
       return `<button class="mchip ${st}" data-action="muscle-cycle" data-name="${esc(name)}" data-m="${esc(m)}" aria-label="${esc(m)}: ${st === 'p' ? 'main' : st === 's' ? 'helper' : 'not used'}">${esc(m)}</button>`;
-    }).join('')}</div><div class="muted" style="font-size:12px">Tap once for a main muscle, twice for a helper, three times to clear.</div>` : ''}`;
+    }).join('')}</div><p class="note">Tap once for a main muscle, twice for a helper, three times to clear.</p>` : ''}`;
 }
 function viewRoutineEdit(id) {
   if (!draft || draft._for !== id) {
     const r = id === 'new' ? null : db.routines.find((x) => x.id === id);
-    if (id !== 'new' && !r) return `<div class="empty">That routine no longer exists.</div><a class="btn block" href="#/routines">Back to routines</a>`;
+    if (id !== 'new' && !r) { caption = { title: 'Not found' }; return `<p class="empty">That routine no longer exists.</p><a class="pill" href="#/routines"><span>Back to routines</span>${ARROW}</a>`; }
     draft = r ? JSON.parse(JSON.stringify(r)) : { id: uid(), name: '', folder: '', exercises: [ex('', 3, 10, 90)] };
     draft._for = id;
   }
   const d = draft;
+  caption = { title: id === 'new' ? 'New routine' : 'Editing', sub: esc(d.name || 'untitled'), pill: { label: 'Save', attrs: 'data-action="save-routine"' } };
   return `
-    <div class="page-head" style="align-items:center">
-      <a class="icon-btn" href="#/routines" aria-label="Back">${icon.back}</a>
-      <h1 class="display" style="font-size:22px;flex:1">${id === 'new' ? 'New routine' : 'Edit routine'}</h1>
-      <button class="btn primary small" data-action="save-routine" style="min-height:44px">Save</button>
-    </div>
-    <div class="field"><label for="r-name">Name</label><input id="r-name" class="input" data-draft="name" value="${esc(d.name)}" placeholder="e.g. Push Day A" autocomplete="off"></div>
-    <div class="field"><label for="r-folder">Folder (optional)</label><input id="r-folder" class="input" data-draft="folder" value="${esc(d.folder)}" placeholder="e.g. Push / Pull / Legs" list="folders" autocomplete="off">
+    ${topline('<a href="#/routines">← Routines</a>', id === 'new' ? 'New' : 'Edit')}
+    <input id="r-name" class="title-input" data-draft="name" value="${esc(d.name)}" placeholder="Name this routine" autocomplete="off" aria-label="Routine name">
+    <div class="field"><label for="r-folder">Folder</label><input id="r-folder" class="line-input" data-draft="folder" value="${esc(d.folder)}" placeholder="optional, e.g. Push / Pull / Legs" list="folders" autocomplete="off">
       <datalist id="folders">${[...new Set(db.routines.map((r) => r.folder).filter(Boolean))].map((f) => `<option value="${esc(f)}">`).join('')}</datalist></div>
-    <div class="section-head"><h2>Exercises</h2></div>
+    <section><div class="label">Exercises</div>
     ${d.exercises.map((e, i) => `
       <div class="ex-edit">
-        <div class="line">
-          <input class="input" data-ex="${i}" data-key="name" value="${esc(e.name)}" placeholder="Exercise name" list="exnames" aria-label="Exercise ${i + 1} name" autocomplete="off">
-          <button class="icon-btn plain" data-action="ex-up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>${icon.up}</button>
-          <button class="icon-btn plain" data-action="ex-remove" data-i="${i}" aria-label="Remove exercise">${icon.x}</button>
+        <div class="ex-edit-top">
+          <span class="ex-n">${i + 1}</span>
+          <input class="line-input big" data-ex="${i}" data-key="name" value="${esc(e.name)}" placeholder="Exercise name" list="exnames" aria-label="Exercise ${i + 1} name" autocomplete="off">
+          <button class="icon-plain" data-action="ex-up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${icon.up}</button>
+          <button class="icon-plain" data-action="ex-remove" data-i="${i}" aria-label="Remove exercise">${icon.x}</button>
         </div>
-        <div class="nums">
-          <div class="field"><span class="mini-label">Sets</span><input class="input" inputmode="numeric" data-ex="${i}" data-key="sets" value="${esc(e.sets)}" aria-label="Sets"></div>
-          <div class="field"><span class="mini-label">Target reps</span><input class="input" inputmode="numeric" data-ex="${i}" data-key="reps" value="${esc(e.reps)}" aria-label="Target reps"></div>
-          <div class="field"><span class="mini-label">Rest (s)</span><input class="input" inputmode="numeric" data-ex="${i}" data-key="rest" value="${esc(e.rest)}" aria-label="Rest in seconds"></div>
+        <div class="ex-nums">
+          <label><input class="line-input" inputmode="numeric" data-ex="${i}" data-key="sets" value="${esc(e.sets)}"> sets</label>
+          <label>of <input class="line-input" inputmode="numeric" data-ex="${i}" data-key="reps" value="${esc(e.reps)}"> reps</label>
+          <label><input class="line-input" inputmode="numeric" data-ex="${i}" data-key="rest" value="${esc(e.rest)}"> s rest</label>
         </div>
         ${musclePicker(e.name, i)}
       </div>`).join('')}
+    </section>
     <datalist id="exnames">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-    <button class="btn ghost block" data-action="ex-add">+ Add exercise</button>
-    ${id !== 'new' ? `<button class="btn primary block" data-action="save-start">${icon.play} Save and start</button>
-    <button class="btn danger block" data-action="delete-routine">Delete routine</button>` : ''}`;
+    <button class="pill ghost" data-action="ex-add"><span>Add an exercise</span>${ARROW}</button>
+    ${button('Save', 'data-action="save-routine"')}
+    ${id !== 'new' ? `<button class="text-link" data-action="save-start">Save and start now</button>
+    <button class="text-link danger" data-action="delete-routine">Delete this routine</button>` : ''}`;
 }
 
-function viewWorkout() {
-  const a = db.active;
-  if (!a) return `<div class="empty">No workout in progress.</div><a class="btn primary block" href="#/today">Go to Today</a>`;
-  const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
-  const done = doneSets(a).length;
-  return `
-    <header class="wk-head">
-      <div class="wk-bar">
-        <a class="icon-btn plain" href="#/today" aria-label="Minimise workout">${icon.down}</a>
-        <div class="mid"><h1>${esc(a.name)}</h1><div class="meta num"><span data-clock>${clock(Date.now() - a.start)}</span> · ${done} of ${total} sets</div></div>
-        <button class="btn small finish" data-action="finish">Finish</button>
-      </div>
-      <div class="wk-progress" role="progressbar" aria-label="Sets completed" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${total ? (done / total) * 100 : 0}%"></i></div>
-    </header>
-    <div id="rest-slot">${restHtml()}</div>
-    ${a.exercises.map((e, ei) => {
-      const mm = musclesFor(e.name);
-      return `
-      <section class="card ex">
-        <div class="ex-title">
-          <div class="grow">
-            <div class="label-accent muted-label">Exercise ${ei + 1} of ${a.exercises.length}</div>
-            <h2>${esc(e.name)}</h2>
-            <div class="sub">${mm.p.length ? esc([...mm.p, ...mm.s].join(' · ')) : (e.rest ? 'Rest ' + clock(e.rest * 1000) : '')}</div>
-          </div>
-          ${mm.p.length ? `<div class="ex-fig">${muscleFigure(e.name)}</div>` : ''}
-          <button class="icon-btn plain" data-action="w-ex-remove" data-ei="${ei}" aria-label="Remove ${esc(e.name)}">${icon.x}</button>
-        </div>
-        <div class="cols head"><span>Set</span><span>Last</span><span>${unit()}</span><span>Reps</span><span></span></div>
-        ${e.sets.map((s, si) => `
-          <div class="cols set-row ${s.done ? 'done' : ''}">
-            <span class="n">${si + 1}</span>
-            <span class="prev num">${esc(s.prev) || '—'}</span>
-            <input class="cell num" inputmode="decimal" data-ei="${ei}" data-si="${si}" data-key="kg" value="${esc(s.kg)}" placeholder="${esc(s.kgHint)}" aria-label="Set ${si + 1} weight in ${unit()}">
-            <input class="cell num" inputmode="numeric" data-ei="${ei}" data-si="${si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint)}" aria-label="Set ${si + 1} reps">
-            <button class="check ${s.done ? 'on' : ''}" data-action="toggle-set" data-ei="${ei}" data-si="${si}" aria-label="Set ${si + 1} done" aria-pressed="${s.done}">${icon.check}</button>
-          </div>`).join('')}
-        <div class="ex-actions">
-          <button class="btn small" data-action="add-set" data-ei="${ei}">+ Add set</button>
-          <button class="btn small" data-action="remove-set" data-ei="${ei}" ${e.sets.length <= 1 ? 'disabled' : ''} aria-label="Remove last set">− Set</button>
-        </div>
-      </section>`;
-    }).join('')}
-    <div class="card add-ex">
-      <input id="new-ex" class="input" placeholder="Add an exercise" list="exnames2" autocomplete="off" aria-label="Exercise name">
-      <button class="btn primary small" data-action="w-ex-add">Add</button>
-      <datalist id="exnames2">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-    </div>
-    <button class="btn danger block" data-action="discard">Discard workout</button>`;
+// The set you're on: the one you tapped, or the first one not done yet
+function currentSet(a) {
+  if (a.focus && a.exercises[a.focus.ei] && a.exercises[a.focus.ei].sets[a.focus.si]) return a.focus;
+  for (let ei = 0; ei < a.exercises.length; ei++) {
+    const si = a.exercises[ei].sets.findIndex((s) => !s.done);
+    if (si >= 0) return { ei, si };
+  }
+  return null;
 }
-// The next set still to do, for the rest card
 function nextSetText() {
   const a = db.active; if (!a) return '';
-  for (const e of a.exercises) {
-    const i = e.sets.findIndex((s) => !s.done);
-    if (i >= 0) {
-      const s = e.sets[i]; const kg = s.kg || s.kgHint; const reps = s.reps || s.repsHint;
-      return `Next: ${esc(e.name)}, set ${i + 1}${kg && reps ? ` · ${esc(kg)} ${unit()} × ${esc(reps)}` : ''}`;
-    }
-  }
-  return 'All sets done. Tap Finish when you are ready.';
+  const cur = currentSet(a); if (!cur) return 'all sets done';
+  const e = a.exercises[cur.ei], s = e.sets[cur.si];
+  const kg = s.kg || s.kgHint, reps = s.reps || s.repsHint;
+  return `next: ${esc(e.name)}${kg && reps ? `, ${esc(kg)} × ${esc(reps)}` : ''}`;
 }
-const RING_R = 30, RING_C = 2 * Math.PI * RING_R;
-function restHtml() {
+function workoutCaption() {
+  const a = db.active; if (!a) return;
+  const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
+  if (a.restEnd) {
+    const left = a.restEnd - Date.now();
+    if (left > 0) {
+      caption = { title: `Rest <span class="num" data-rest>${clock(left)}</span>`, sub: nextSetText(), pill: { label: '+15s', attrs: 'data-action="rest-adj" data-d="15"' }, progress: 100 * (1 - left / (a.restTotal || 90000)), rest: true };
+      return;
+    }
+    caption = { title: 'Rest over', sub: nextSetText(), pill: { label: 'OK', attrs: 'data-action="rest-skip"' }, progress: 100, rest: true };
+    return;
+  }
+  caption = { title: esc(a.name), sub: `<span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length} of ${total} sets`, pill: { label: 'Finish', attrs: 'data-action="finish"' } };
+}
+function viewWorkout() {
   const a = db.active;
-  if (!a || !a.restEnd) return '';
-  const left = a.restEnd - Date.now();
-  const over = left <= 0;
-  const frac = over ? 0 : Math.min(1, left / (a.restTotal || 90000));
-  return `<div class="card rest ${over ? 'over' : ''}">
-    <svg class="ring" width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="Rest timer">
-      <circle cx="38" cy="38" r="${RING_R}" class="ring-bg"/>
-      <circle cx="38" cy="38" r="${RING_R}" class="ring-fg" data-ring stroke-dasharray="${(RING_C * frac).toFixed(1)} ${RING_C.toFixed(1)}" transform="rotate(-90 38 38)"/>
-      <text x="38" y="44" text-anchor="middle" data-rest>${over ? 'Go' : clock(left)}</text>
-    </svg>
-    <div class="rest-body">
-      <div class="label-accent muted-label">${over ? 'Rest over' : 'Rest'}</div>
-      <div class="rest-next">${nextSetText()}</div>
-      <div class="rest-btns">
-        <button data-action="rest-adj" data-d="-15">−15s</button>
-        <button data-action="rest-adj" data-d="15">+15s</button>
-        <button data-action="rest-skip" class="solid">${over ? 'Close' : 'Skip'}</button>
+  if (!a) { caption = { title: 'No workout', sub: 'start one from Today', pill: { label: 'Today', href: '#/today' } }; return `${sentence([['No workout ', 1], ['in progress.', 0]])}<a class="pill" href="#/today"><span>Go to Today</span>${ARROW}</a>`; }
+  const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
+  const cur = currentSet(a);
+  workoutCaption();
+  let focus = '';
+  let parts;
+  if (cur) {
+    const e = a.exercises[cur.ei], s = e.sets[cur.si];
+    parts = [[e.name + ', ', 1], [`set ${cur.si + 1} of ${e.sets.length}.`, 0]];
+    if (s.prev) parts.push([' Last time you did ', 0], [s.prev.replace(' × ', ' × ') + '.', 1]);
+    // a gentle nudge: on the first set, if you matched last time, suggest a little more
+    const prevKg = num(s.kgHint);
+    const note = cur.si === 0 && s.prev && prevKg ? `<div class="margin-note" aria-hidden="true">try ${fmt(prevKg + (unit() === 'lb' ? 5 : 2.5))}?<svg width="40" height="30" viewBox="0 0 40 30"><path class="pen-static" d="M36 4 Q20 6 8 22 M8 22 L9 13 M8 22 L16 20"/></svg></div>` : '';
+    focus = `<div class="focus">
+        <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${unit()}</span></label>
+        <label class="big-field"><input class="big-num num" inputmode="numeric" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>reps</span></label>
+        ${note}
       </div>
-    </div></div>`;
+      ${s.done ? button('Save this set', `data-action="unfocus"`) : button('Done, start rest', `data-action="toggle-set" data-ei="${cur.ei}" data-si="${cur.si}"`)}`;
+  } else {
+    parts = [['All sets done. ', 1], ['Nice work. Finish when you’re ready.', 0]];
+    focus = button('Finish workout', 'data-action="finish"');
+  }
+  return `
+    ${topline(esc(a.name), `<span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length} of ${total} sets`)}
+    ${sentence(parts, 'mid')}
+    ${focus}
+    ${a.exercises.map((e, ei) => {
+      const mm = musclesFor(e.name);
+      return `<section class="wk-ex">
+        <div class="wk-ex-head"><span class="ink">${esc(e.name)}</span><span class="soft">${mm.p.length ? esc(mm.p.join(', ')) : ''}</span>
+          <button class="icon-plain" data-action="w-ex-remove" data-ei="${ei}" aria-label="Remove ${esc(e.name)}">${icon.x}</button></div>
+        ${e.sets.map((s, si) => {
+          const isCur = cur && cur.ei === ei && cur.si === si;
+          const kg = s.kg || s.kgHint, reps = s.reps || s.repsHint;
+          return `<div class="set ${s.done ? 'done' : ''} ${isCur ? 'cur' : ''}">
+            <button class="set-main" data-action="focus-set" data-ei="${ei}" data-si="${si}" aria-label="Edit set ${si + 1}">
+              <span class="set-n">${si + 1}</span><span class="${s.kg || s.done ? '' : 'soft'}">${kg ? `${esc(kg)} ${unit()} × ${esc(reps || '?')}` : 'not set yet'}</span>${isCur ? '<span class="set-now">now</span>' : ''}</button>
+            <button class="tick" data-action="toggle-set" data-ei="${ei}" data-si="${si}" aria-label="Set ${si + 1} ${s.done ? 'done, tap to undo' : 'not done'}" aria-pressed="${s.done}">${s.done ? penTick() : '<span class="tick-box"></span>'}</button>
+          </div>`;
+        }).join('')}
+        <p class="commas small"><button data-action="add-set" data-ei="${ei}">add a set</button>${e.sets.length > 1 ? `, <button data-action="remove-set" data-ei="${ei}">remove the last one</button>` : ''}</p>
+      </section>`;
+    }).join('')}
+    <div class="add-ex">
+      <input id="new-ex" class="line-input" placeholder="Add an exercise…" list="exnames2" autocomplete="off" aria-label="Exercise name">
+      <button class="go" data-action="w-ex-add">Add ${ARROW}</button>
+      <datalist id="exnames2">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+    </div>
+    <p class="commas small"><button data-action="finish">Finish</button>, <a href="#/today">minimise</a>, <button class="danger" data-action="discard">discard workout</button></p>`;
 }
 
 let progressExercise = null;
@@ -551,11 +646,10 @@ let progressRange = 90;
 function viewProgress() {
   const names = exerciseNames().filter((n) => exerciseSessions(n).length);
   if (!names.length) {
-    return `<div class="page-head"><h1 class="display">Progress</h1></div>
-      <div class="card"><div class="empty">Finish a workout and your charts, personal bests and history will appear here.</div></div>`;
+    caption = { title: 'Progress', sub: 'nothing logged yet' };
+    return `${topline('Progress', '')}${sentence([['Nothing to show yet. ', 1], ['Finish a workout and your charts, bests and history will appear here.', 0]])}`;
   }
   if (!names.includes(progressExercise)) {
-    // default to the exercise logged most recently
     const lastW = db.workouts[db.workouts.length - 1];
     progressExercise = (lastW && lastW.exercises[0] && names.includes(lastW.exercises[0].name)) ? lastW.exercises[0].name : names[0];
   }
@@ -565,11 +659,19 @@ function viewProgress() {
   const latest = all[all.length - 1];
   const first = sessions[0] || latest;
   const delta = latest.best - first.best;
+  const best = all.reduce((m, s) => (s.best > m.best ? s : m), all[0]);
+  const latestIsBest = latest === best && all.length > 1;
+  const r5 = (v) => fmt(Math.round(v * 2) / 2);
+  const weeks = Math.max(1, Math.round((latest.date - first.date) / (7 * DAY)));
+  const span = sessions.length > 1 ? (weeks <= 1 ? 'in a week' : `in ${weeks} weeks`) : '';
 
-  // chart
-  let chart = '<div class="empty" style="padding:20px">No sessions in this range.</div>';
+  const parts = sessions.length > 1 && Math.abs(delta) >= 0.5
+    ? [[`Your ${progressExercise.toLowerCase()} went ${delta > 0 ? 'up' : 'down'} `, 0], [`${r5(Math.abs(delta))} ${unit()} `, 1], [`${span}. Best estimate: `, 0], [`${r5(best.best)} ${unit()}.`, 1]]
+    : [[`Your ${progressExercise.toLowerCase()} is at `, 0], [`${r5(latest.best)} ${unit()}`, 1], [' estimated one-rep max.', 0]];
+
+  let chart = '<p class="empty">No sessions in this range.</p>';
   if (sessions.length) {
-    const W = 340, H = 120;
+    const W = 330, H = 150;
     const vals = sessions.map((s) => s.best);
     let lo = Math.min(...vals), hi = Math.max(...vals);
     if (hi - lo < 5) { lo -= 2.5; hi += 2.5; }
@@ -577,236 +679,154 @@ function viewProgress() {
     const t0 = sessions[0].date, t1 = sessions[sessions.length - 1].date;
     const x = (t) => (t1 === t0 ? W / 2 : ((t - t0) / (t1 - t0)) * W);
     const y = (v) => H - ((v - lo) / (hi - lo)) * H;
-    const pts = sessions.map((s) => `${x(s.date).toFixed(1)},${y(s.best).toFixed(1)}`);
-    const lastPt = pts[pts.length - 1].split(',');
-    chart = `<svg role="img" aria-label="Estimated one-rep max for ${esc(progressExercise)} across ${sessions.length} sessions" viewBox="-6 -8 352 136" preserveAspectRatio="none">
-      <path d="M0 ${H}H${W}M0 ${H / 2}H${W}M0 0H${W}" stroke="#2A2D33" stroke-width="1" vector-effect="non-scaling-stroke"/>
-      <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F5F7" stop-opacity=".22"/><stop offset="1" stop-color="#F4F5F7" stop-opacity="0"/></linearGradient></defs>
-      ${pts.length > 1 ? `<polygon points="${pts[0].split(',')[0]},${H} ${pts.join(' ')} ${lastPt[0]},${H}" fill="url(#area)"/><polyline points="${pts.join(' ')}" fill="none" stroke="#F4F5F7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : ''}
-      <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="5" fill="#F4F5F7"/>
+    const pts = sessions.map((s) => [x(s.date), y(s.best)]);
+    const lp = pts[pts.length - 1];
+    chart = `<svg class="chart" viewBox="-10 -24 362 190" role="img" aria-label="Estimated one-rep max over ${sessions.length} sessions">
+      <path d="M0 ${H}H${W}" class="axis-line"/>
+      ${pts.length > 1 ? `<polyline points="${pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" class="chart-line"/>` : ''}
+      ${pts.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.8" class="chart-dot"/>`).join('')}
+      ${latestIsBest ? `<path class="pen" pathLength="1" d="${penCircle(lp[0], lp[1], 15, 13, 21)}"/>` : ''}
     </svg>
+    ${latestIsBest ? '<div class="margin-note chart-note" aria-hidden="true">new best!</div>' : ''}
     <div class="axis"><span>${dateShort(t0)}</span><span>${dateShort(t1)}</span></div>`;
   }
-
   const heaviest = all.reduce((m, s) => (s.heavy > m.heavy ? s : m), all[0]);
-  const heavySet = heaviest.sets.reduce((m, s) => (num(s.kg) > num(m.kg) || (num(s.kg) === num(m.kg) && num(s.reps) > num(m.reps)) ? s : m), heaviest.sets[0]);
-  const bestEst = all.reduce((m, s) => (s.best > m.best ? s : m), all[0]);
   const bestVol = all.reduce((m, s) => (s.vol > m.vol ? s : m), all[0]);
-  const ranges = [[30, '1M'], [90, '3M'], [365, '1Y'], [0, 'All']];
-
+  const ranges = [[30, '1 month'], [90, '3 months'], [365, 'a year'], [0, 'all time']];
+  caption = { title: esc(progressExercise), sub: `${r5(latest.best)} ${unit()} estimated max`, pill: null };
   return `
-    <div class="page-head"><h1 class="display">Progress</h1></div>
-    <select class="input select" data-action="pick-exercise" aria-label="Exercise">
-      ${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}
-    </select>
-    <div class="card chart-card">
-      <div style="display:flex;justify-content:space-between;align-items:flex-end">
-        <div><div class="muted" style="font-size:13px">Estimated 1-rep max${sessions.length ? ` · ${sessions.length} session${sessions.length > 1 ? 's' : ''}` : ''}</div>
-        <div class="display" style="font-size:32px;font-weight:700;margin-top:2px">${fmt(Math.round(latest.best * 2) / 2)} ${unit()}</div></div>
-        ${sessions.length > 1 && Math.abs(delta) >= 0.5 ? `<span class="badge">${delta > 0 ? '+' : '−'}${fmt(Math.round(Math.abs(delta) * 2) / 2)} ${unit()}</span>` : ''}
-      </div>
-      ${chart}
-      <div class="seg">${ranges.map(([d, l]) => `<button class="${d === progressRange ? 'on' : ''}" data-action="range" data-d="${d}">${l}</button>`).join('')}</div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:10px">
-      <div class="section-head"><h2>Personal bests</h2></div>
-      <div class="big-stats">
-        <div><b>${fmt(num(heavySet.kg))}<small> ${unit()}</small></b><span>heaviest · ${dateShort(heaviest.date)}</span></div>
-        <div><b>${fmt(num(bestEst.bestSet.kg))}<small>×${fmt(num(bestEst.bestSet.reps))}</small></b><span>best set · ${dateShort(bestEst.date)}</span></div>
-        <div><b>${fmt(Math.round(bestVol.vol))}</b><span>${unit()} best session</span></div>
-      </div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:8px">
-      <div class="section-head"><h2>History</h2></div>
-      <div class="hist">${[...all].reverse().slice(0, 20).map((s) => `<div><span>${dateLong(s.date)}</span><span>${s.sets.map((x) => `${fmt(num(x.kg))}×${fmt(num(x.reps))}`).join(', ')}</span></div>`).join('')}</div>
-    </div>`;
+    <div class="topline"><label class="picker"><select data-action="pick-exercise" aria-label="Exercise">${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${icon.down}</label><span>${sessions.length} session${sessions.length === 1 ? '' : 's'}</span></div>
+    ${sentence(parts, 'mid')}
+    <div class="frame chart-frame">${chart}</div>
+    <p class="commas small">Showing ${ranges.map(([d, l]) => `<button class="${d === progressRange ? 'on' : ''}" data-action="range" data-d="${d}">${l}</button>`).join(', ')}</p>
+    <section><div class="label">Bests</div><div class="rows">
+      <div class="row"><span class="row-main">Heaviest</span><span class="row-meta">${fmt(heaviest.heavy)} ${unit()} · ${dateShort(heaviest.date)}</span></div>
+      <div class="row"><span class="row-main">Best set</span><span class="row-meta">${fmt(num(best.bestSet.kg))} × ${fmt(num(best.bestSet.reps))} · ${dateShort(best.date)}</span></div>
+      <div class="row"><span class="row-main">Biggest session</span><span class="row-meta">${fmt(Math.round(bestVol.vol))} ${unit()} · ${dateShort(bestVol.date)}</span></div>
+    </div></section>
+    <section><div class="label">History</div><div class="rows">${[...all].reverse().slice(0, 20).map((s) => `<div class="row"><span class="row-main">${dateLong(s.date)}</span><span class="row-meta num">${s.sets.map((x) => `${fmt(num(x.kg))}×${fmt(num(x.reps))}`).join(', ')}</span></div>`).join('')}</div></section>`;
 }
 
-// Body diagram (line art), drawn in a 200×430 box per view: an outline plus one path per muscle.
-// Generated from smoothed point lists; front and back views.
-const BODY = {"outline":"M100.0 8.0 C96.3 8.0 92.0 9.0 89.0 11.0 C86.0 13.0 83.3 16.5 82.0 20.0 C80.7 23.5 80.8 28.0 81.0 32.0 C81.2 36.0 81.8 40.5 83.0 44.0 C84.2 47.5 86.8 50.2 88.0 53.0 C89.2 55.8 90.7 58.8 90.0 61.0 C89.3 63.2 87.3 64.5 84.0 66.0 C80.7 67.5 74.5 68.7 70.0 70.0 C65.5 71.3 60.7 72.2 57.0 74.0 C53.3 75.8 50.5 77.8 48.0 81.0 C45.5 84.2 43.3 88.7 42.0 93.0 C40.7 97.3 40.7 102.2 40.0 107.0 C39.3 111.8 38.7 116.5 38.0 122.0 C37.3 127.5 36.7 134.0 36.0 140.0 C35.3 146.0 35.0 152.0 34.0 158.0 C33.0 164.0 31.2 169.7 30.0 176.0 C28.8 182.3 27.8 189.7 27.0 196.0 C26.2 202.3 25.5 208.5 25.0 214.0 C24.5 219.5 24.7 224.8 24.0 229.0 C23.3 233.2 21.7 235.3 21.0 239.0 C20.3 242.7 19.8 247.3 20.0 251.0 C20.2 254.7 20.8 258.5 22.0 261.0 C23.2 263.5 25.3 266.0 27.0 266.0 C28.7 266.0 30.8 263.7 32.0 261.0 C33.2 258.3 33.5 253.7 34.0 250.0 C34.5 246.3 34.3 243.2 35.0 239.0 C35.7 234.8 36.8 230.7 38.0 225.0 C39.2 219.3 40.7 211.5 42.0 205.0 C43.3 198.5 44.8 192.2 46.0 186.0 C47.2 179.8 48.0 174.0 49.0 168.0 C50.0 162.0 51.0 156.2 52.0 150.0 C53.0 143.8 54.2 136.3 55.0 131.0 C55.8 125.7 56.3 117.7 57.0 118.0 C57.7 118.3 58.3 127.5 59.0 133.0 C59.7 138.5 60.5 145.2 61.0 151.0 C61.5 156.8 62.2 162.5 62.0 168.0 C61.8 173.5 60.7 178.8 60.0 184.0 C59.3 189.2 58.5 193.7 58.0 199.0 C57.5 204.3 57.0 209.0 57.0 216.0 C57.0 223.0 57.5 232.7 58.0 241.0 C58.5 249.3 59.2 257.8 60.0 266.0 C60.8 274.2 62.3 283.5 63.0 290.0 C63.7 296.5 64.2 299.5 64.0 305.0 C63.8 310.5 62.2 316.3 62.0 323.0 C61.8 329.7 62.3 337.8 63.0 345.0 C63.7 352.2 65.2 359.2 66.0 366.0 C66.8 372.8 68.0 380.7 68.0 386.0 C68.0 391.3 66.8 394.3 66.0 398.0 C65.2 401.7 62.3 405.3 63.0 408.0 C63.7 410.7 66.2 413.0 70.0 414.0 C73.8 415.0 82.7 415.2 86.0 414.0 C89.3 412.8 89.7 410.0 90.0 407.0 C90.3 404.0 88.5 399.8 88.0 396.0 C87.5 392.2 87.0 390.0 87.0 384.0 C87.0 378.0 87.5 368.0 88.0 360.0 C88.5 352.0 89.8 343.7 90.0 336.0 C90.2 328.3 89.0 320.0 89.0 314.0 C89.0 308.0 89.5 306.3 90.0 300.0 C90.5 293.7 91.3 284.3 92.0 276.0 C92.7 267.7 93.3 258.0 94.0 250.0 C94.7 242.0 95.0 233.2 96.0 228.0 C97.0 222.8 98.7 219.0 100.0 219.0 C101.3 219.0 103.0 222.8 104.0 228.0 C105.0 233.2 105.3 242.0 106.0 250.0 C106.7 258.0 107.3 267.7 108.0 276.0 C108.7 284.3 109.5 293.7 110.0 300.0 C110.5 306.3 111.0 308.0 111.0 314.0 C111.0 320.0 109.8 328.3 110.0 336.0 C110.2 343.7 111.5 352.0 112.0 360.0 C112.5 368.0 113.0 378.0 113.0 384.0 C113.0 390.0 112.5 392.2 112.0 396.0 C111.5 399.8 109.7 404.0 110.0 407.0 C110.3 410.0 110.7 412.8 114.0 414.0 C117.3 415.2 126.2 415.0 130.0 414.0 C133.8 413.0 136.3 410.7 137.0 408.0 C137.7 405.3 134.8 401.7 134.0 398.0 C133.2 394.3 132.0 391.3 132.0 386.0 C132.0 380.7 133.2 372.8 134.0 366.0 C134.8 359.2 136.3 352.2 137.0 345.0 C137.7 337.8 138.2 329.7 138.0 323.0 C137.8 316.3 136.2 310.5 136.0 305.0 C135.8 299.5 136.3 296.5 137.0 290.0 C137.7 283.5 139.2 274.2 140.0 266.0 C140.8 257.8 141.5 249.3 142.0 241.0 C142.5 232.7 143.0 223.0 143.0 216.0 C143.0 209.0 142.5 204.3 142.0 199.0 C141.5 193.7 140.7 189.2 140.0 184.0 C139.3 178.8 138.2 173.5 138.0 168.0 C137.8 162.5 138.5 156.8 139.0 151.0 C139.5 145.2 140.3 138.5 141.0 133.0 C141.7 127.5 142.3 118.3 143.0 118.0 C143.7 117.7 144.2 125.7 145.0 131.0 C145.8 136.3 147.0 143.8 148.0 150.0 C149.0 156.2 150.0 162.0 151.0 168.0 C152.0 174.0 152.8 179.8 154.0 186.0 C155.2 192.2 156.7 198.5 158.0 205.0 C159.3 211.5 160.8 219.3 162.0 225.0 C163.2 230.7 164.3 234.8 165.0 239.0 C165.7 243.2 165.5 246.3 166.0 250.0 C166.5 253.7 166.8 258.3 168.0 261.0 C169.2 263.7 171.3 266.0 173.0 266.0 C174.7 266.0 176.8 263.5 178.0 261.0 C179.2 258.5 179.8 254.7 180.0 251.0 C180.2 247.3 179.7 242.7 179.0 239.0 C178.3 235.3 176.7 233.2 176.0 229.0 C175.3 224.8 175.5 219.5 175.0 214.0 C174.5 208.5 173.8 202.3 173.0 196.0 C172.2 189.7 171.2 182.3 170.0 176.0 C168.8 169.7 167.0 164.0 166.0 158.0 C165.0 152.0 164.7 146.0 164.0 140.0 C163.3 134.0 162.7 127.5 162.0 122.0 C161.3 116.5 160.7 111.8 160.0 107.0 C159.3 102.2 159.3 97.3 158.0 93.0 C156.7 88.7 154.5 84.2 152.0 81.0 C149.5 77.8 146.7 75.8 143.0 74.0 C139.3 72.2 134.5 71.3 130.0 70.0 C125.5 68.7 119.3 67.5 116.0 66.0 C112.7 64.5 110.7 63.2 110.0 61.0 C109.3 58.8 110.8 55.8 112.0 53.0 C113.2 50.2 115.8 47.5 117.0 44.0 C118.2 40.5 118.8 36.0 119.0 32.0 C119.2 28.0 119.3 23.5 118.0 20.0 C116.7 16.5 114.0 13.0 111.0 11.0 C108.0 9.0 103.7 8.0 100.0 8.0 Z","front":[["Upper back","M90.0 62.0 C89.3 61.3 86.8 64.7 84.0 66.0 C81.2 67.3 73.7 68.8 73.0 70.0 C72.3 71.2 77.5 73.0 80.0 73.0 C82.5 73.0 86.3 71.8 88.0 70.0 C89.7 68.2 90.7 62.7 90.0 62.0 Z"],["Upper back","M110.0 62.0 C110.7 61.3 113.2 64.7 116.0 66.0 C118.8 67.3 126.3 68.8 127.0 70.0 C127.7 71.2 122.5 73.0 120.0 73.0 C117.5 73.0 113.7 71.8 112.0 70.0 C110.3 68.2 109.3 62.7 110.0 62.0 Z"],["Shoulders","M71.0 71.0 C68.7 70.2 61.7 71.5 58.0 73.0 C54.3 74.5 51.5 76.8 49.0 80.0 C46.5 83.2 44.2 87.7 43.0 92.0 C41.8 96.3 41.7 101.7 42.0 106.0 C42.3 110.3 43.7 117.7 45.0 118.0 C46.3 118.3 48.2 111.7 50.0 108.0 C51.8 104.3 53.7 99.7 56.0 96.0 C58.3 92.3 61.3 89.0 64.0 86.0 C66.7 83.0 70.8 80.5 72.0 78.0 C73.2 75.5 73.3 71.8 71.0 71.0 Z"],["Shoulders","M129.0 71.0 C131.3 70.2 138.3 71.5 142.0 73.0 C145.7 74.5 148.5 76.8 151.0 80.0 C153.5 83.2 155.8 87.7 157.0 92.0 C158.2 96.3 158.3 101.7 158.0 106.0 C157.7 110.3 156.3 117.7 155.0 118.0 C153.7 118.3 151.8 111.7 150.0 108.0 C148.2 104.3 146.3 99.7 144.0 96.0 C141.7 92.3 138.7 89.0 136.0 86.0 C133.3 83.0 129.2 80.5 128.0 78.0 C126.8 75.5 126.7 71.8 129.0 71.0 Z"],["Chest","M98.0 79.0 C96.0 73.0 90.0 76.2 86.0 76.0 C82.0 75.8 77.7 76.3 74.0 78.0 C70.3 79.7 66.7 82.7 64.0 86.0 C61.3 89.3 58.5 94.3 58.0 98.0 C57.5 101.7 59.0 105.3 61.0 108.0 C63.0 110.7 66.2 112.7 70.0 114.0 C73.8 115.3 79.3 116.3 84.0 116.0 C88.7 115.7 95.7 118.2 98.0 112.0 C100.3 105.8 100.0 85.0 98.0 79.0 Z"],["Chest","M102.0 79.0 C104.0 73.0 110.0 76.2 114.0 76.0 C118.0 75.8 122.3 76.3 126.0 78.0 C129.7 79.7 133.3 82.7 136.0 86.0 C138.7 89.3 141.5 94.3 142.0 98.0 C142.5 101.7 141.0 105.3 139.0 108.0 C137.0 110.7 133.8 112.7 130.0 114.0 C126.2 115.3 120.7 116.3 116.0 116.0 C111.3 115.7 104.3 118.2 102.0 112.0 C99.7 105.8 100.0 85.0 102.0 79.0 Z"],["Biceps","M54.0 114.0 C52.3 113.7 48.7 118.7 47.0 122.0 C45.3 125.3 44.5 129.8 44.0 134.0 C43.5 138.2 43.5 143.2 44.0 147.0 C44.5 150.8 45.7 156.5 47.0 157.0 C48.3 157.5 50.5 153.3 52.0 150.0 C53.5 146.7 55.2 141.3 56.0 137.0 C56.8 132.7 57.3 127.8 57.0 124.0 C56.7 120.2 55.7 114.3 54.0 114.0 Z"],["Biceps","M146.0 114.0 C147.7 113.7 151.3 118.7 153.0 122.0 C154.7 125.3 155.5 129.8 156.0 134.0 C156.5 138.2 156.5 143.2 156.0 147.0 C155.5 150.8 154.3 156.5 153.0 157.0 C151.7 157.5 149.5 153.3 148.0 150.0 C146.5 146.7 144.8 141.3 144.0 137.0 C143.2 132.7 142.7 127.8 143.0 124.0 C143.3 120.2 144.3 114.3 146.0 114.0 Z"],["Forearms","M40.0 160.0 C38.8 159.7 36.5 167.0 35.0 172.0 C33.5 177.0 32.2 184.0 31.0 190.0 C29.8 196.0 28.5 202.7 28.0 208.0 C27.5 213.3 27.2 221.7 28.0 222.0 C28.8 222.3 31.3 215.0 33.0 210.0 C34.7 205.0 36.5 198.0 38.0 192.0 C39.5 186.0 41.7 179.3 42.0 174.0 C42.3 168.7 41.2 160.3 40.0 160.0 Z"],["Forearms","M160.0 160.0 C161.2 159.7 163.5 167.0 165.0 172.0 C166.5 177.0 167.8 184.0 169.0 190.0 C170.2 196.0 171.5 202.7 172.0 208.0 C172.5 213.3 172.8 221.7 172.0 222.0 C171.2 222.3 168.7 215.0 167.0 210.0 C165.3 205.0 163.5 198.0 162.0 192.0 C160.5 186.0 158.3 179.3 158.0 174.0 C157.7 168.7 158.8 160.3 160.0 160.0 Z"],["Forearms","M46.0 166.0 C46.7 167.0 48.2 174.7 48.0 180.0 C47.8 185.3 46.3 192.3 45.0 198.0 C43.7 203.7 41.7 209.3 40.0 214.0 C38.3 218.7 35.5 227.0 35.0 226.0 C34.5 225.0 36.0 214.0 37.0 208.0 C38.0 202.0 39.8 195.7 41.0 190.0 C42.2 184.3 43.2 178.0 44.0 174.0 C44.8 170.0 45.3 165.0 46.0 166.0 Z"],["Forearms","M154.0 166.0 C153.3 167.0 151.8 174.7 152.0 180.0 C152.2 185.3 153.7 192.3 155.0 198.0 C156.3 203.7 158.3 209.3 160.0 214.0 C161.7 218.7 164.5 227.0 165.0 226.0 C165.5 225.0 164.0 214.0 163.0 208.0 C162.0 202.0 160.2 195.7 159.0 190.0 C157.8 184.3 156.8 178.0 156.0 174.0 C155.2 170.0 154.7 165.0 154.0 166.0 Z"],["Abs","M67.0 121.0 C66.2 124.5 69.2 133.5 70.0 140.0 C70.8 146.5 71.0 153.3 72.0 160.0 C73.0 166.7 74.3 174.7 76.0 180.0 C77.7 185.3 80.7 192.7 82.0 192.0 C83.3 191.3 83.7 183.0 84.0 176.0 C84.3 169.0 84.3 158.2 84.0 150.0 C83.7 141.8 83.5 132.2 82.0 127.0 C80.5 121.8 77.5 120.0 75.0 119.0 C72.5 118.0 67.8 117.5 67.0 121.0 Z"],["Abs","M133.0 121.0 C133.8 124.5 130.8 133.5 130.0 140.0 C129.2 146.5 129.0 153.3 128.0 160.0 C127.0 166.7 125.7 174.7 124.0 180.0 C122.3 185.3 119.3 192.7 118.0 192.0 C116.7 191.3 116.3 183.0 116.0 176.0 C115.7 169.0 115.7 158.2 116.0 150.0 C116.3 141.8 116.5 132.2 118.0 127.0 C119.5 121.8 122.5 120.0 125.0 119.0 C127.5 118.0 132.2 117.5 133.0 121.0 Z"],["Quads","M62.0 214.0 C60.0 215.7 58.5 228.0 58.0 236.0 C57.5 244.0 58.0 254.0 59.0 262.0 C60.0 270.0 62.2 278.3 64.0 284.0 C65.8 289.7 68.5 297.3 70.0 296.0 C71.5 294.7 72.5 284.0 73.0 276.0 C73.5 268.0 73.5 256.3 73.0 248.0 C72.5 239.7 71.8 231.7 70.0 226.0 C68.2 220.3 64.0 212.3 62.0 214.0 Z"],["Quads","M138.0 214.0 C140.0 215.7 141.5 228.0 142.0 236.0 C142.5 244.0 142.0 254.0 141.0 262.0 C140.0 270.0 137.8 278.3 136.0 284.0 C134.2 289.7 131.5 297.3 130.0 296.0 C128.5 294.7 127.5 284.0 127.0 276.0 C126.5 268.0 126.5 256.3 127.0 248.0 C127.5 239.7 128.2 231.7 130.0 226.0 C131.8 220.3 136.0 212.3 138.0 214.0 Z"],["Quads","M76.0 207.0 C74.0 208.3 72.5 223.2 72.0 232.0 C71.5 240.8 72.2 251.3 73.0 260.0 C73.8 268.7 75.7 278.7 77.0 284.0 C78.3 289.3 79.5 293.3 81.0 292.0 C82.5 290.7 85.0 283.0 86.0 276.0 C87.0 269.0 87.3 258.7 87.0 250.0 C86.7 241.3 85.8 231.2 84.0 224.0 C82.2 216.8 78.0 205.7 76.0 207.0 Z"],["Quads","M124.0 207.0 C126.0 208.3 127.5 223.2 128.0 232.0 C128.5 240.8 127.8 251.3 127.0 260.0 C126.2 268.7 124.3 278.7 123.0 284.0 C121.7 289.3 120.5 293.3 119.0 292.0 C117.5 290.7 115.0 283.0 114.0 276.0 C113.0 269.0 112.7 258.7 113.0 250.0 C113.3 241.3 114.2 231.2 116.0 224.0 C117.8 216.8 122.0 205.7 124.0 207.0 Z"],["Quads","M90.0 252.0 C91.2 252.3 94.3 261.0 95.0 266.0 C95.7 271.0 95.2 277.3 94.0 282.0 C92.8 286.7 90.0 291.7 88.0 294.0 C86.0 296.3 82.3 298.3 82.0 296.0 C81.7 293.7 85.0 285.3 86.0 280.0 C87.0 274.7 87.3 268.7 88.0 264.0 C88.7 259.3 88.8 251.7 90.0 252.0 Z"],["Quads","M110.0 252.0 C108.8 252.3 105.7 261.0 105.0 266.0 C104.3 271.0 104.8 277.3 106.0 282.0 C107.2 286.7 110.0 291.7 112.0 294.0 C114.0 296.3 117.7 298.3 118.0 296.0 C118.3 293.7 115.0 285.3 114.0 280.0 C113.0 274.7 112.7 268.7 112.0 264.0 C111.3 259.3 111.2 251.7 110.0 252.0 Z"],["Calves","M88.0 310.0 C90.0 309.3 93.8 320.0 95.0 326.0 C96.2 332.0 95.8 340.0 95.0 346.0 C94.2 352.0 91.8 361.0 90.0 362.0 C88.2 363.0 85.2 357.3 84.0 352.0 C82.8 346.7 82.3 337.0 83.0 330.0 C83.7 323.0 86.0 310.7 88.0 310.0 Z"],["Calves","M112.0 310.0 C110.0 309.3 106.2 320.0 105.0 326.0 C103.8 332.0 104.2 340.0 105.0 346.0 C105.8 352.0 108.2 361.0 110.0 362.0 C111.8 363.0 114.8 357.3 116.0 352.0 C117.2 346.7 117.7 337.0 117.0 330.0 C116.3 323.0 114.0 310.7 112.0 310.0 Z"],["Calves","M66.0 308.0 C64.2 309.3 62.3 321.0 62.0 328.0 C61.7 335.0 62.7 344.3 64.0 350.0 C65.3 355.7 68.3 363.7 70.0 362.0 C71.7 360.3 73.5 347.0 74.0 340.0 C74.5 333.0 74.3 325.3 73.0 320.0 C71.7 314.7 67.8 306.7 66.0 308.0 Z"],["Calves","M134.0 308.0 C135.8 309.3 137.7 321.0 138.0 328.0 C138.3 335.0 137.3 344.3 136.0 350.0 C134.7 355.7 131.7 363.7 130.0 362.0 C128.3 360.3 126.5 347.0 126.0 340.0 C125.5 333.0 125.7 325.3 127.0 320.0 C128.3 314.7 132.2 306.7 134.0 308.0 Z"],["Abs","M89.5 121 L95.0 121 Q98.5 121 98.5 124.5 L98.5 133.5 Q98.5 137 95.0 137 L89.5 137 Q86 137 86 133.5 L86 124.5 Q86 121 89.5 121 Z"],["Abs","M105.0 121 L110.5 121 Q114.0 121 114.0 124.5 L114.0 133.5 Q114.0 137 110.5 137 L105.0 137 Q101.5 137 101.5 133.5 L101.5 124.5 Q101.5 121 105.0 121 Z"],["Abs","M89.5 140 L95.0 140 Q98.5 140 98.5 143.5 L98.5 152.5 Q98.5 156 95.0 156 L89.5 156 Q86 156 86 152.5 L86 143.5 Q86 140 89.5 140 Z"],["Abs","M105.0 140 L110.5 140 Q114.0 140 114.0 143.5 L114.0 152.5 Q114.0 156 110.5 156 L105.0 156 Q101.5 156 101.5 152.5 L101.5 143.5 Q101.5 140 105.0 140 Z"],["Abs","M89.5 159 L95.0 159 Q98.5 159 98.5 162.5 L98.5 171.5 Q98.5 175 95.0 175 L89.5 175 Q86 175 86 171.5 L86 162.5 Q86 159 89.5 159 Z"],["Abs","M105.0 159 L110.5 159 Q114.0 159 114.0 162.5 L114.0 171.5 Q114.0 175 110.5 175 L105.0 175 Q101.5 175 101.5 171.5 L101.5 162.5 Q101.5 159 105.0 159 Z"],["Abs","M86.0 178.0 C87.2 176.6 97.2 175.2 98.5 178.0 C99.8 180.8 99.2 203.6 98.5 206.0 C97.8 208.4 93.2 203.4 92.0 202.0 C90.8 200.6 87.1 194.4 86.5 192.0 C85.9 189.6 84.8 179.4 86.0 178.0 Z"],["Abs","M114.0 178.0 C112.8 176.6 102.8 175.2 101.5 178.0 C100.2 180.8 100.8 203.6 101.5 206.0 C102.2 208.4 106.8 203.4 108.0 202.0 C109.2 200.6 112.9 194.4 113.5 192.0 C114.1 189.6 115.2 179.4 114.0 178.0 Z"]],"back":[["Upper back","M100.0 52.0 C97.3 52.0 95.3 57.5 92.0 60.0 C88.7 62.5 84.7 64.7 80.0 67.0 C75.3 69.3 64.7 71.8 64.0 74.0 C63.3 76.2 72.3 76.7 76.0 80.0 C79.7 83.3 83.0 88.7 86.0 94.0 C89.0 99.3 91.7 106.0 94.0 112.0 C96.3 118.0 98.0 130.0 100.0 130.0 C102.0 130.0 103.7 118.0 106.0 112.0 C108.3 106.0 111.0 99.3 114.0 94.0 C117.0 88.7 120.3 83.3 124.0 80.0 C127.7 76.7 136.7 76.2 136.0 74.0 C135.3 71.8 124.7 69.3 120.0 67.0 C115.3 64.7 111.3 62.5 108.0 60.0 C104.7 57.5 102.7 52.0 100.0 52.0 Z"],["Rear delts","M64.0 75.0 C61.7 73.8 55.3 74.2 52.0 76.0 C48.7 77.8 45.7 81.7 44.0 86.0 C42.3 90.3 41.8 96.7 42.0 102.0 C42.2 107.3 43.3 117.7 45.0 118.0 C46.7 118.3 49.8 108.3 52.0 104.0 C54.2 99.7 55.7 95.5 58.0 92.0 C60.3 88.5 65.0 85.8 66.0 83.0 C67.0 80.2 66.3 76.2 64.0 75.0 Z"],["Rear delts","M136.0 75.0 C138.3 73.8 144.7 74.2 148.0 76.0 C151.3 77.8 154.3 81.7 156.0 86.0 C157.7 90.3 158.2 96.7 158.0 102.0 C157.8 107.3 156.7 117.7 155.0 118.0 C153.3 118.3 150.2 108.3 148.0 104.0 C145.8 99.7 144.3 95.5 142.0 92.0 C139.7 88.5 135.0 85.8 134.0 83.0 C133.0 80.2 133.7 76.2 136.0 75.0 Z"],["Upper back","M68.0 87.0 C65.0 87.7 62.7 93.5 62.0 97.0 C61.3 100.5 61.7 105.5 64.0 108.0 C66.3 110.5 72.5 112.7 76.0 112.0 C79.5 111.3 84.3 107.2 85.0 104.0 C85.7 100.8 82.8 95.8 80.0 93.0 C77.2 90.2 71.0 86.3 68.0 87.0 Z"],["Upper back","M132.0 87.0 C135.0 87.7 137.3 93.5 138.0 97.0 C138.7 100.5 138.3 105.5 136.0 108.0 C133.7 110.5 127.5 112.7 124.0 112.0 C120.5 111.3 115.7 107.2 115.0 104.0 C114.3 100.8 117.2 95.8 120.0 93.0 C122.8 90.2 129.0 86.3 132.0 87.0 Z"],["Lats","M60.0 110.0 C58.0 111.8 56.0 120.7 56.0 127.0 C56.0 133.3 57.7 141.2 60.0 148.0 C62.3 154.8 65.8 162.0 70.0 168.0 C74.2 174.0 81.8 184.7 85.0 184.0 C88.2 183.3 88.3 171.3 89.0 164.0 C89.7 156.7 89.3 147.3 89.0 140.0 C88.7 132.7 88.8 124.2 87.0 120.0 C85.2 115.8 81.2 115.7 78.0 115.0 C74.8 114.3 71.0 116.8 68.0 116.0 C65.0 115.2 62.0 108.2 60.0 110.0 Z"],["Lats","M140.0 110.0 C142.0 111.8 144.0 120.7 144.0 127.0 C144.0 133.3 142.3 141.2 140.0 148.0 C137.7 154.8 134.2 162.0 130.0 168.0 C125.8 174.0 118.2 184.7 115.0 184.0 C111.8 183.3 111.7 171.3 111.0 164.0 C110.3 156.7 110.7 147.3 111.0 140.0 C111.3 132.7 111.2 124.2 113.0 120.0 C114.8 115.8 118.8 115.7 122.0 115.0 C125.2 114.3 129.0 116.8 132.0 116.0 C135.0 115.2 138.0 108.2 140.0 110.0 Z"],["Lower back","M92.0 133.0 C93.3 131.7 96.8 140.8 98.0 148.0 C99.2 155.2 99.0 167.3 99.0 176.0 C99.0 184.7 99.2 195.7 98.0 200.0 C96.8 204.3 93.3 205.3 92.0 202.0 C90.7 198.7 90.3 187.7 90.0 180.0 C89.7 172.3 89.7 163.8 90.0 156.0 C90.3 148.2 90.7 134.3 92.0 133.0 Z"],["Lower back","M108.0 133.0 C106.7 131.7 103.2 140.8 102.0 148.0 C100.8 155.2 101.0 167.3 101.0 176.0 C101.0 184.7 100.8 195.7 102.0 200.0 C103.2 204.3 106.7 205.3 108.0 202.0 C109.3 198.7 109.7 187.7 110.0 180.0 C110.3 172.3 110.3 163.8 110.0 156.0 C109.7 148.2 109.3 134.3 108.0 133.0 Z"],["Triceps","M50.0 106.0 C47.7 105.3 43.8 110.0 42.0 114.0 C40.2 118.0 39.3 124.5 39.0 130.0 C38.7 135.5 39.2 142.0 40.0 147.0 C40.8 152.0 42.3 159.3 44.0 160.0 C45.7 160.7 48.2 155.2 50.0 151.0 C51.8 146.8 54.0 140.5 55.0 135.0 C56.0 129.5 56.8 122.8 56.0 118.0 C55.2 113.2 52.3 106.7 50.0 106.0 Z"],["Triceps","M150.0 106.0 C152.3 105.3 156.2 110.0 158.0 114.0 C159.8 118.0 160.7 124.5 161.0 130.0 C161.3 135.5 160.8 142.0 160.0 147.0 C159.2 152.0 157.7 159.3 156.0 160.0 C154.3 160.7 151.8 155.2 150.0 151.0 C148.2 146.8 146.0 140.5 145.0 135.0 C144.0 129.5 143.2 122.8 144.0 118.0 C144.8 113.2 147.7 106.7 150.0 106.0 Z"],["Forearms","M40.0 160.0 C38.8 159.7 36.5 167.0 35.0 172.0 C33.5 177.0 32.2 184.0 31.0 190.0 C29.8 196.0 28.5 202.7 28.0 208.0 C27.5 213.3 27.2 221.7 28.0 222.0 C28.8 222.3 31.3 215.0 33.0 210.0 C34.7 205.0 36.5 198.0 38.0 192.0 C39.5 186.0 41.7 179.3 42.0 174.0 C42.3 168.7 41.2 160.3 40.0 160.0 Z"],["Forearms","M160.0 160.0 C161.2 159.7 163.5 167.0 165.0 172.0 C166.5 177.0 167.8 184.0 169.0 190.0 C170.2 196.0 171.5 202.7 172.0 208.0 C172.5 213.3 172.8 221.7 172.0 222.0 C171.2 222.3 168.7 215.0 167.0 210.0 C165.3 205.0 163.5 198.0 162.0 192.0 C160.5 186.0 158.3 179.3 158.0 174.0 C157.7 168.7 158.8 160.3 160.0 160.0 Z"],["Forearms","M46.0 166.0 C46.7 167.0 48.2 174.7 48.0 180.0 C47.8 185.3 46.3 192.3 45.0 198.0 C43.7 203.7 41.7 209.3 40.0 214.0 C38.3 218.7 35.5 227.0 35.0 226.0 C34.5 225.0 36.0 214.0 37.0 208.0 C38.0 202.0 39.8 195.7 41.0 190.0 C42.2 184.3 43.2 178.0 44.0 174.0 C44.8 170.0 45.3 165.0 46.0 166.0 Z"],["Forearms","M154.0 166.0 C153.3 167.0 151.8 174.7 152.0 180.0 C152.2 185.3 153.7 192.3 155.0 198.0 C156.3 203.7 158.3 209.3 160.0 214.0 C161.7 218.7 164.5 227.0 165.0 226.0 C165.5 225.0 164.0 214.0 163.0 208.0 C162.0 202.0 160.2 195.7 159.0 190.0 C157.8 184.3 156.8 178.0 156.0 174.0 C155.2 170.0 154.7 165.0 154.0 166.0 Z"],["Glutes","M68.0 197.0 C64.2 199.3 62.0 204.3 61.0 209.0 C60.0 213.7 60.5 220.2 62.0 225.0 C63.5 229.8 66.0 235.5 70.0 238.0 C74.0 240.5 81.3 240.7 86.0 240.0 C90.7 239.3 95.8 238.3 98.0 234.0 C100.2 229.7 99.0 219.5 99.0 214.0 C99.0 208.5 100.5 204.2 98.0 201.0 C95.5 197.8 89.0 195.7 84.0 195.0 C79.0 194.3 71.8 194.7 68.0 197.0 Z"],["Glutes","M132.0 197.0 C135.8 199.3 138.0 204.3 139.0 209.0 C140.0 213.7 139.5 220.2 138.0 225.0 C136.5 229.8 134.0 235.5 130.0 238.0 C126.0 240.5 118.7 240.7 114.0 240.0 C109.3 239.3 104.2 238.3 102.0 234.0 C99.8 229.7 101.0 219.5 101.0 214.0 C101.0 208.5 99.5 204.2 102.0 201.0 C104.5 197.8 111.0 195.7 116.0 195.0 C121.0 194.3 128.2 194.7 132.0 197.0 Z"],["Hamstrings","M63.0 245.0 C61.3 248.3 60.0 258.2 60.0 265.0 C60.0 271.8 61.3 280.5 63.0 286.0 C64.7 291.5 68.0 299.0 70.0 298.0 C72.0 297.0 74.2 287.0 75.0 280.0 C75.8 273.0 75.8 261.8 75.0 256.0 C74.2 250.2 72.0 246.8 70.0 245.0 C68.0 243.2 64.7 241.7 63.0 245.0 Z"],["Hamstrings","M137.0 245.0 C138.7 248.3 140.0 258.2 140.0 265.0 C140.0 271.8 138.7 280.5 137.0 286.0 C135.3 291.5 132.0 299.0 130.0 298.0 C128.0 297.0 125.8 287.0 125.0 280.0 C124.2 273.0 124.2 261.8 125.0 256.0 C125.8 250.2 128.0 246.8 130.0 245.0 C132.0 243.2 135.3 241.7 137.0 245.0 Z"],["Hamstrings","M80.0 245.0 C77.7 248.8 77.8 260.2 78.0 268.0 C78.2 275.8 79.3 287.7 81.0 292.0 C82.7 296.3 85.8 296.7 88.0 294.0 C90.2 291.3 92.8 282.3 94.0 276.0 C95.2 269.7 95.3 261.2 95.0 256.0 C94.7 250.8 94.5 246.8 92.0 245.0 C89.5 243.2 82.3 241.2 80.0 245.0 Z"],["Hamstrings","M120.0 245.0 C122.3 248.8 122.2 260.2 122.0 268.0 C121.8 275.8 120.7 287.7 119.0 292.0 C117.3 296.3 114.2 296.7 112.0 294.0 C109.8 291.3 107.2 282.3 106.0 276.0 C104.8 269.7 104.7 261.2 105.0 256.0 C105.3 250.8 105.5 246.8 108.0 245.0 C110.5 243.2 117.7 241.2 120.0 245.0 Z"],["Calves","M67.0 307.0 C65.2 309.3 61.7 317.0 61.0 323.0 C60.3 329.0 61.5 338.0 63.0 343.0 C64.5 348.0 67.8 352.7 70.0 353.0 C72.2 353.3 75.0 350.0 76.0 345.0 C77.0 340.0 76.7 329.0 76.0 323.0 C75.3 317.0 73.5 311.7 72.0 309.0 C70.5 306.3 68.8 304.7 67.0 307.0 Z"],["Calves","M133.0 307.0 C134.8 309.3 138.3 317.0 139.0 323.0 C139.7 329.0 138.5 338.0 137.0 343.0 C135.5 348.0 132.2 352.7 130.0 353.0 C127.8 353.3 125.0 350.0 124.0 345.0 C123.0 340.0 123.3 329.0 124.0 323.0 C124.7 317.0 126.5 311.7 128.0 309.0 C129.5 306.3 131.2 304.7 133.0 307.0 Z"],["Calves","M82.0 307.0 C80.3 310.0 79.2 318.7 79.0 325.0 C78.8 331.3 79.7 340.3 81.0 345.0 C82.3 349.7 85.0 353.3 87.0 353.0 C89.0 352.7 91.8 348.0 93.0 343.0 C94.2 338.0 94.7 329.0 94.0 323.0 C93.3 317.0 91.0 309.7 89.0 307.0 C87.0 304.3 83.7 304.0 82.0 307.0 Z"],["Calves","M118.0 307.0 C119.7 310.0 120.8 318.7 121.0 325.0 C121.2 331.3 120.3 340.3 119.0 345.0 C117.7 349.7 115.0 353.3 113.0 353.0 C111.0 352.7 108.2 348.0 107.0 343.0 C105.8 338.0 105.3 329.0 106.0 323.0 C106.7 317.0 109.0 309.7 111.0 307.0 C113.0 304.3 116.3 304.0 118.0 307.0 Z"]]};
-// Colour scale: red (sore) → amber → green (recovered). Lightness also rises, so it reads without colour too.
-const RECOVERY_STOPS = [[0, [255, 69, 58]], [50, [255, 176, 32]], [100, [52, 199, 89]]];
-function recoveryShade(pct) {
-  for (let i = 1; i < RECOVERY_STOPS.length; i++) {
-    const [p1, c1] = RECOVERY_STOPS[i - 1], [p2, c2] = RECOVERY_STOPS[i];
-    if (pct <= p2) { const t = (pct - p1) / (p2 - p1); return `rgb(${c1.map((v, k) => Math.round(v + (c2[k] - v) * t)).join(',')})`; }
-  }
-  return 'rgb(52,199,89)';
-}
-let selectedMuscle = null;
-let recoveryMode = 'body';
-const BODY_LINE = '#4E525C', BODY_FILL = '#111216';
-function anatomySvg(rec, opts = {}) {
-  const by = Object.fromEntries(rec.map((r) => [r.name, r]));
-  const mini = !!opts.mini;
-  const shape = ([m, d]) => {
-    const r = by[m]; const sel = !mini && selectedMuscle === m;
-    // sore muscles are solid; recovered ones are a little softer so the body stays calm
-    const op = sel ? 1 : (0.95 - 0.3 * (r.pct / 100)).toFixed(2);
-    const act = mini ? '' : ` data-action="muscle-pick" data-m="${esc(m)}" class="mus"`;
-    return `<path d="${d}" fill="${recoveryShade(r.pct)}" fill-opacity="${op}" stroke="${sel ? '#FFFFFF' : BODY_LINE}" stroke-width="${sel ? 2 : 0.9}" stroke-linejoin="round"${act}>${mini ? '' : `<title>${esc(m)} ${r.pct}%</title>`}</path>`;
-  };
-  const order = (parts) => [...parts.filter((p) => p[0] !== selectedMuscle), ...parts.filter((p) => p[0] === selectedMuscle)];
-  const figure = (parts, x) => `<g transform="translate(${x} 0)"><path d="${BODY.outline}" fill="${BODY_FILL}" stroke="${BODY_LINE}" stroke-width="1.3"/>${order(parts).map(shape).join('')}</g>`;
-  return `<svg class="${mini ? 'anatomy-mini' : 'anatomy'}" viewBox="-6 -4 432 438" ${mini ? 'aria-hidden="true"' : 'role="img" aria-label="Front and back body diagram coloured from red (sore) to green (recovered)"'}>
-    ${figure(BODY.front, 0)}${figure(BODY.back, 220)}</svg>`;
-}
-// Small figure for one exercise: main muscles white, helpers grey; front or back, whichever shows more
-function muscleFigure(name) {
-  const mm = musclesFor(name);
-  const count = (parts) => parts.filter(([m]) => mm.p.includes(m)).length;
-  const parts = count(BODY.back) > count(BODY.front) ? BODY.back : BODY.front;
-  const shapes = parts.map(([m, d]) => {
-    const fill = mm.p.includes(m) ? '#F4F5F7' : mm.s.includes(m) ? '#8A8F99' : 'none';
-    return `<path d="${d}" fill="${fill}" stroke="${BODY_LINE}" stroke-width="1.2"/>`;
-  }).join('');
-  return `<svg viewBox="16 0 168 424" width="40" height="100" role="img" aria-label="Works ${esc([...mm.p, ...mm.s].join(', '))}"><path d="${BODY.outline}" fill="${BODY_FILL}" stroke="${BODY_LINE}" stroke-width="2"/>${shapes}</svg>`;
-}
-
-const recoveryEditing = new Set(); // exercises set up on the Recovery screen this visit
+const recoveryEditing = new Set();
 function viewRecovery() {
   const rec = recovery();
-  const ready = rec.filter((r) => r.pct >= 90).length;
-  const lastW = db.workouts[db.workouts.length - 1];
-  const daysAgo = (t) => { const d = Math.round((startOfDay(Date.now()) - startOfDay(t)) / DAY); return d === 0 ? 'Today' : d + (d === 1 ? ' day' : ' days'); };
-  const groups = ['Push', 'Pull', 'Legs', 'Core'];
+  const recovering = rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct);
+  const groups = groupStates(rec);
+  const fresh = groups.filter((g) => g.min >= 90);
   const unknown = [...new Set(db.workouts.slice(-10).flatMap((w) => w.exercises.map((e) => e.name)))]
     .filter((n) => { const m = musclesFor(n); return (!m.p.length && !m.s.length) || recoveryEditing.has(n); });
-  const suggestions = db.routines
-    .map((r) => ({ r, ready: routineReadiness(r, rec) }))
-    .filter((x) => x.ready)
-    .sort((a, b) => b.ready.pct - a.ready.pct);
+  const suggestions = db.routines.map((r) => ({ r, ready: routineReadiness(r, rec) })).filter((x) => x.ready).sort((a, b) => b.ready.pct - a.ready.pct);
+
+  let parts;
+  if (recovering.length) {
+    const sore = recovering.filter((r) => r.pct < 60);
+    const lead = (sore.length ? sore : recovering).slice(0, 2);
+    const since = relDay(lead[0].last);
+    parts = [[cap(listJoin(lead.map((r) => r.name.toLowerCase()))) + ' ', 1], [`${lead.length > 1 ? 'are' : 'is'} still recovering from ${since === 'today' ? 'today' : since === 'yesterday' ? 'yesterday' : 'your ' + since + ' session'}.`, 0]];
+    if (fresh.length) parts.push([' ' + cap(listJoin(fresh.slice(0, 2).map((g) => g.name))) + ' ', 1], [(fresh.length > 1 ? 'are' : fresh[0].verb) + ' ready.', 0]);
+  } else parts = [['Everything is recovered. ', 1], ['Train whatever you like.', 0]];
+
+  const markMuscle = rec.find((r) => r.name === selectedMuscle) || recovering[0];
+  const mark = markMuscle ? { name: markMuscle.name, note: markMuscle.name === selectedMuscle ? `${markMuscle.pct}%` : (relDay(markMuscle.last) === 'yesterday' ? 'since yesterday' : '') } : null;
+  const sel = rec.find((r) => r.name === selectedMuscle);
+  const focus = sel || recovering[0];
+  caption = focus
+    ? { title: `${esc(focus.name)} ${focus.pct}%`, sub: readyWhen(focus), pill: suggestions[0] ? { label: `${suggestions[0].r.name} →`, attrs: `data-action="start" data-id="${suggestions[0].r.id}"` } : null }
+    : { title: 'All recovered', sub: 'train whatever you like', pill: suggestions[0] ? { label: `${suggestions[0].r.name} →`, attrs: `data-action="start" data-id="${suggestions[0].r.id}"` } : null };
+
   return `
-    <div class="page-head"><div><div class="eyebrow">${ready} of ${rec.length} muscles ready</div><h1 class="display">Recovery</h1></div></div>
-    <div class="big-stats">
-      <div><b>${lastW ? daysAgo(lastW.end || lastW.start) : '–'}</b><span>since training</span></div>
-      <div><b>${ready}</b><span>fresh</span></div>
-      <div><b>${rec.length - ready}</b><span>recovering</span></div>
+    ${topline('Body', `${recovering.length} of ${rec.length} muscles recovering`)}
+    ${sentence(parts, 'mid')}
+    <div class="frame body-frame">
+      <div class="frame-head"><span>Front</span><span>Back</span></div>
+      ${anatomySvg(rec, { mark })}
+      <p class="note center">Tap a muscle to see it.</p>
     </div>
-    <div class="card anatomy-card">
-      <div class="seg" role="tablist">
-        <button class="${recoveryMode === 'body' ? 'on' : ''}" data-action="rec-mode" data-v="body" role="tab" aria-selected="${recoveryMode === 'body'}">Body</button>
-        <button class="${recoveryMode === 'list' ? 'on' : ''}" data-action="rec-mode" data-v="list" role="tab" aria-selected="${recoveryMode === 'list'}">List</button>
-      </div>
-      ${recoveryMode === 'body' ? `
-        <div class="anatomy-labels"><span>Front</span><span>Back</span></div>
-        ${anatomySvg(rec)}
-        <div class="scale"><i></i><div><span>Sore</span><span>Recovered</span></div></div>
-        ${selectedMuscle && rec.find((r) => r.name === selectedMuscle)
-          ? `<div class="pick-detail">${recoveryBar(rec.find((r) => r.name === selectedMuscle))}</div>`
-          : '<div class="muted" style="font-size:13px;text-align:center">Tap a muscle for details</div>'}`
-      : groups.map((g) => `<div class="rec-group"><div class="mini-label">${g}</div>${rec.filter((r) => r.group === g).map(recoveryBar).join('')}</div>`).join('')}
-    </div>
-    ${recoveryMode === 'body' && rec.some((r) => r.pct < 90) ? `<section>
-      <div class="section-head"><h2>Still recovering</h2></div>
-      <div class="rec-list">${rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct).map(recoveryBar).join('')}</div></section>` : ''}
-    ${suggestions.length ? `<section>
-      <div class="section-head"><h2>Best to train now</h2></div>
-      <div class="lines">${suggestions.slice(0, 3).map((x) => `<div class="line-item">
-        <div class="grow"><div class="title">${esc(x.r.name)}</div><div class="sub">Its muscles are <b style="color:${recoveryColor(x.ready.pct)}">${x.ready.pct}% recovered</b></div></div>
-        <button class="play" data-action="start" data-id="${x.r.id}" aria-label="Start ${esc(x.r.name)}">${icon.play}</button></div>`).join('')}</div></section>` : ''}
-    ${unknown.length ? `<div class="card flat"><div class="muted" style="font-size:14px;line-height:1.5">The app couldn't tell which muscles these work, so set them here to count them:</div>
-      ${unknown.map((n, k) => `<div><div style="font-weight:600;margin-bottom:2px">${esc(n)}</div>${musclePicker(n, 'u' + k)}</div>`).join('')}</div>` : ''}
-    <div class="muted" style="font-size:13px;line-height:1.5;padding:0 4px">This is an estimate from the sets you've logged and typical recovery times (about 2–3 days for big muscles, 1–2 for small ones; more sets take longer). Sleep, food, stress and soreness matter too, so go by how you feel.</div>`;
+    ${recovering.length ? `<div class="rows">${recovering.map((r) => `<button class="row" data-action="muscle-pick" data-m="${esc(r.name)}"><span class="row-main">${esc(r.name)}</span><span class="row-meta">${readyWhen(r)}</span><span class="row-pct" style="color:${recoveryColor(r.pct)}">${r.pct}%</span></button>`).join('')}</div>` : ''}
+    ${suggestions.length ? `<section><div class="label">Best to train now</div><div class="rows">${suggestions.slice(0, 3).map((x) => `<div class="routine"><div class="routine-main"><span class="routine-name small">${esc(x.r.name)}</span><span class="row-meta"><span style="color:${recoveryColor(x.ready.pct)}">${x.ready.pct}%</span> recovered</span></div><button class="go" data-action="start" data-id="${x.r.id}">Start ${ARROW}</button></div>`).join('')}</div></section>` : ''}
+    ${unknown.length ? `<section><div class="label">Not counted yet</div><p class="note">The app couldn’t tell which muscles these work. Set them to count them:</p>
+      ${unknown.map((n, k) => `<div class="ex-edit"><div class="ink">${esc(n)}</div>${musclePicker(n, 'u' + k)}</div>`).join('')}</section>` : ''}
+    <p class="note">An estimate from the sets you’ve logged and typical recovery times: about 2–3 days for big muscles, 1–2 for small ones, longer after more sets. Sleep, food and stress matter too, so go by how you feel.</p>`;
 }
 
 function viewHistory(id) {
   const w = db.workouts.find((x) => x.id === id);
-  if (!w) return `<div class="empty">Workout not found.</div><a class="btn block" href="#/today">Back</a>`;
+  if (!w) { caption = { title: 'Not found' }; return `<p class="empty">Workout not found.</p><a class="pill" href="#/today"><span>Back to Today</span>${ARROW}</a>`; }
+  const t = w.end || w.start;
+  caption = { title: esc(w.name), sub: dateLong(t), pill: null };
   return `
-    <div class="page-head" style="align-items:center">
-      <a class="icon-btn" href="#/today" aria-label="Back">${icon.back}</a>
-      <div style="flex:1;min-width:0"><div class="eyebrow">${dateLong(w.end || w.start)}</div><h1 class="display" style="font-size:24px">${esc(w.name)}</h1></div>
-    </div>
-    <div class="big-stats">
-      <div><b>${minutes((w.end || w.start) - w.start)}</b><span>duration</span></div>
-      <div><b>${fmt(Math.round(volume(w)))}</b><span>${unit()} volume</span></div>
-      <div><b>${w.prs || 0}</b><span>personal bests</span></div>
-    </div>
-    ${w.exercises.map((e) => `<div style="display:flex;flex-direction:column;gap:8px">
-      <div class="section-head"><h2 style="color:var(--text);font-size:15px">${esc(e.name)}</h2></div>
-      <div class="hist">${e.sets.map((s, i) => `<div><span>Set ${i + 1}</span><span>${fmt(num(s.kg))} ${unit()} × ${fmt(num(s.reps))}</span></div>`).join('')}</div></div>`).join('')}
-    <button class="btn danger block" data-action="delete-workout" data-id="${w.id}">Delete this workout</button>`;
+    ${topline('<a href="#/today">← Today</a>', dateLong(t))}
+    ${sentence([[w.name + ', ', 1], [new Date(t).toLocaleDateString('en-GB', { weekday: 'long' }) + '. ', 0], [minutes(t - w.start) + ' ', 1], ['and ', 0], [`${fmt(Math.round(volume(w)))} ${unit()}`, 1], [w.prs ? ` lifted, with ${w.prs} new best${w.prs > 1 ? 's' : ''}.` : ' lifted.', 0]], 'mid')}
+    ${w.exercises.map((e) => `<section class="wk-ex"><div class="wk-ex-head"><span class="ink">${esc(e.name)}</span></div>
+      ${e.sets.map((s, i) => `<div class="set done"><span class="set-main"><span class="set-n">${i + 1}</span><span>${fmt(num(s.kg))} ${unit()} × ${fmt(num(s.reps))}</span></span><span class="tick">${penTick()}</span></div>`).join('')}</section>`).join('')}
+    <p class="commas small"><button class="danger" data-action="delete-workout" data-id="${w.id}">Delete this workout</button></p>`;
 }
 
 function viewSettings() {
   const kb = Math.round((localStorage.getItem(STORE_KEY) || '').length / 1024);
+  caption = { title: 'Settings', sub: 'your data stays on this phone', pill: { label: 'Export', attrs: 'data-action="export"' } };
   return `
-    <div class="page-head" style="align-items:center">
-      <a class="icon-btn" href="#/today" aria-label="Back">${icon.back}</a>
-      <h1 class="display" style="font-size:24px;flex:1">Settings</h1>
-    </div>
-    <div class="card">
-      <div class="section-head"><h2>Weight unit</h2></div>
-      <div class="seg">${['kg', 'lb'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u}</button>`).join('')}</div>
-      <div class="muted" style="font-size:13px">Changes the label only. Numbers you've already logged are not converted.</div>
-    </div>
-    <div class="card">
-      <div class="section-head"><h2>Backup</h2></div>
-      <div class="muted" style="font-size:14px;line-height:1.5">Your data lives only on this phone (${db.workouts.length} workouts, about ${kb} KB). Export a backup now and then, for example to Files or iCloud Drive.</div>
-      <button class="btn primary block" data-action="export">Export backup</button>
-      <label class="btn block" for="import-file">Import backup</label>
-      <input id="import-file" type="file" accept="application/json,.json" class="hidden" data-action="import">
-    </div>
-    <div class="card">
-      <div class="section-head"><h2>Install on iPhone</h2></div>
-      <div class="muted" style="font-size:14px;line-height:1.5">In Safari, tap Share, then <b style="color:var(--text)">Add to Home Screen</b>. Lift Log then opens full screen like an app and works offline.</div>
-    </div>
-    <button class="btn danger block" data-action="reset">Erase all data</button>`;
+    ${topline('<a href="#/today">← Today</a>', 'Settings')}
+    ${sentence([['Settings. ', 1], [`Your data lives only on this phone: ${db.workouts.length} workouts, about ${kb} KB.`, 0]], 'mid')}
+    <section><div class="label">Weights in</div><p class="commas">${['kg', 'lb'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u}</button>`).join(', ')}</p>
+      <p class="note">Changes the label only. Numbers you’ve already logged aren’t converted.</p></section>
+    <section><div class="label">Backup</div>
+      <p class="note">Export a copy now and then, for example to Files or iCloud Drive. iOS can clear website data for apps you don’t open for a long time.</p>
+      ${button('Export backup', 'data-action="export"')}
+      <label class="pill ghost" for="import-file"><span>Import a backup</span>${ARROW}</label>
+      <input id="import-file" type="file" accept="application/json,.json" class="hidden" data-action="import"></section>
+    <section><div class="label">On your iPhone</div><p class="note">In Safari, tap Share, then Add to Home Screen. Lift Log then opens full screen and works offline.</p></section>
+    <p class="commas small"><button class="danger" data-action="reset">Erase all data</button></p>`;
 }
 
 /* ---------- router ---------- */
 let lastPage = '';
 function route() {
-  const parts = (location.hash || '#/today').slice(2).split('/');
-  const [page, arg] = parts;
-  let html, tab = page, focus = false;
+  const [page, arg] = (location.hash || '#/today').slice(2).split('/');
+  let html, tab = page;
   switch (page) {
     case 'routines': html = viewRoutines(); break;
-    case 'routine': html = viewRoutineEdit(arg || 'new'); tab = 'routines'; focus = true; break;
-    case 'workout': html = viewWorkout(); focus = true; break;
+    case 'routine': html = viewRoutineEdit(arg || 'new'); tab = 'routines'; break;
+    case 'workout': html = viewWorkout(); tab = 'today'; break;
     case 'progress': html = viewProgress(); break;
     case 'recovery': html = viewRecovery(); break;
     case 'history': html = viewHistory(arg); tab = 'today'; break;
     case 'settings': html = viewSettings(); tab = 'today'; break;
     default: html = viewToday(); tab = 'today';
   }
+  // while a workout runs, the caption follows it everywhere except the screen that already shows it
+  if (db.active && page !== 'workout' && page !== 'today' && !(page === 'routine')) {
+    const a = db.active;
+    workoutCaption();
+    if (!caption.rest) caption = { title: esc(a.name), sub: `<span data-clock>${clock(Date.now() - a.start)}</span> · in progress`, pill: { label: 'Resume', href: '#/workout' } };
+  }
   if (page !== 'routine' && page !== 'recovery') draft = null;
-  if (page !== lastPage) musclePickerOpen = '';
+  if (page !== lastPage) { musclePickerOpen = ''; if (page !== 'recovery') selectedMuscle = null; }
   lastPage = page;
   app.innerHTML = html;
-  document.body.classList.toggle('focus', focus);
-  document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
-  renderWorkoutBar();
+  document.querySelectorAll('[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
+  renderCaption();
 }
-function renderWorkoutBar() {
-  const bar = document.getElementById('tab-now');
-  const show = db.active && !document.body.classList.contains('focus');
-  document.body.classList.toggle('has-now', !!show);
-  if (!show) { bar.innerHTML = ''; return; }
-  const a = db.active;
-  const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
-  bar.innerHTML = `<a href="#/workout"><span class="now-dot"></span><span class="now-name">${esc(a.name)}</span><span class="now-meta num"><span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length}/${total}</span>${icon.chev}</a>`;
-}
-// Re-render the current view, keeping scroll position
 function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }
 window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => rerender());
 
 /* ---------- ticking clocks ---------- */
 setInterval(() => {
   if (!db.active) return;
   document.querySelectorAll('[data-clock]').forEach((el) => { el.textContent = clock(Date.now() - db.active.start); });
-  if (db.active.restEnd) {
+  const a = db.active;
+  if (a.restEnd) {
+    const left = a.restEnd - Date.now();
     const el = document.querySelector('[data-rest]');
-    const left = db.active.restEnd - Date.now();
-    if (left <= 0 && el && !el.closest('.over')) {
-      const slot = document.getElementById('rest-slot'); if (slot) slot.innerHTML = restHtml();
+    if (left <= 0 && el) {
+      // rest just ended: refresh the caption and buzz where supported
+      rerender();
       if (navigator.vibrate) navigator.vibrate(300);
-    } else if (el && left > 0) {
+    } else if (el) {
       el.textContent = clock(left);
-      const ring = document.querySelector('[data-ring]');
-      if (ring) ring.setAttribute('stroke-dasharray', `${(RING_C * Math.min(1, left / (db.active.restTotal || 90000))).toFixed(1)} ${RING_C.toFixed(1)}`);
+      const fill = document.querySelector('[data-capfill]');
+      if (fill) fill.style.width = `${100 * (1 - left / (a.restTotal || 90000))}%`;
     }
   }
 }, 1000);
@@ -826,22 +846,25 @@ document.addEventListener('click', (ev) => {
       if (!s.done) {
         if (s.kg === '' && s.kgHint !== '') s.kg = s.kgHint;
         if (s.reps === '' && s.repsHint !== '') s.reps = s.repsHint;
-        if (s.reps === '') { toast('Enter reps first'); return; }
+        if (s.reps === '') { toast('Enter your reps first'); return; }
         s.done = true;
         const rest = a.exercises[ei].rest || 90;
         a.restEnd = Date.now() + rest * 1000;
         a.restTotal = rest * 1000;
+        a.focus = null;
       } else s.done = false;
       save(); rerender(); break;
     }
+    case 'focus-set': a.focus = { ei, si }; save(); rerender(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
+    case 'unfocus': a.focus = null; save(); rerender(); break;
     case 'add-set': {
       const e = a.exercises[ei]; const last = e.sets[e.sets.length - 1] || {};
       e.sets.push({ prev: '', kgHint: last.kg || last.kgHint || '', repsHint: last.reps || last.repsHint || '', kg: '', reps: '', done: false });
       save(); rerender(); break;
     }
-    case 'remove-set': { const e = a.exercises[ei]; if (e.sets.length > 1) { e.sets.pop(); save(); rerender(); } break; }
+    case 'remove-set': { const e = a.exercises[ei]; if (e.sets.length > 1) { e.sets.pop(); a.focus = null; save(); rerender(); } break; }
     case 'w-ex-remove':
-      if (confirm(`Remove ${a.exercises[ei].name} from this workout?`)) { a.exercises.splice(ei, 1); save(); rerender(); }
+      if (confirm(`Remove ${a.exercises[ei].name} from this workout?`)) { a.exercises.splice(ei, 1); a.focus = null; save(); rerender(); }
       break;
     case 'w-ex-add': {
       const inp = document.getElementById('new-ex'); const name = inp.value.trim();
@@ -850,8 +873,11 @@ document.addEventListener('click', (ev) => {
       a.exercises.push(newWorkoutExercise(name, r ? r.sets : 3, r ? r.reps : '', r ? r.rest : 90));
       save(); rerender(); break;
     }
-    case 'rest-adj': a.restEnd = Math.max(Date.now(), a.restEnd) + (+t.dataset.d) * 1000; a.restTotal = Math.max(a.restTotal || 0, a.restEnd - Date.now()); save(); document.getElementById('rest-slot').innerHTML = restHtml(); break;
-    case 'rest-skip': a.restEnd = null; save(); document.getElementById('rest-slot').innerHTML = ''; break;
+    case 'rest-adj':
+      a.restEnd = Math.max(Date.now(), a.restEnd || Date.now()) + (+t.dataset.d) * 1000;
+      a.restTotal = Math.max(a.restTotal || 0, a.restEnd - Date.now());
+      save(); rerender(); break;
+    case 'rest-skip': a.restEnd = null; save(); rerender(); break;
     case 'finish': finishWorkout(); break;
     case 'discard':
       if (confirm('Discard this workout? Nothing from it will be saved.')) { db.active = null; save(); location.hash = '#/today'; }
@@ -859,7 +885,6 @@ document.addEventListener('click', (ev) => {
     case 'filter': routineFilter = t.dataset.folder; rerender(); break;
     case 'ex-add': draft.exercises.push(ex('', 3, 10, 90)); rerender(); { const ins = app.querySelectorAll('[data-key="name"]'); ins[ins.length - 1].focus(); } break;
     case 'ex-remove': draft.exercises.splice(+t.dataset.i, 1); musclePickerOpen = ''; rerender(); break;
-    case 'rec-mode': recoveryMode = t.dataset.v; rerender(); break;
     case 'muscle-pick': selectedMuscle = selectedMuscle === t.dataset.m ? null : t.dataset.m; rerender(); break;
     case 'muscles-toggle': musclePickerOpen = musclePickerOpen === t.dataset.i ? '' : t.dataset.i; rerender(); break;
     case 'muscle-cycle': {
@@ -874,6 +899,7 @@ document.addEventListener('click', (ev) => {
     }
     case 'ex-up': { const i = +t.dataset.i; if (i > 0) { const x = draft.exercises.splice(i, 1)[0]; draft.exercises.splice(i - 1, 0, x); rerender(); } break; }
     case 'save-routine': case 'save-start': {
+      if (!draft) return;
       const d = draft; d.name = d.name.trim(); d.folder = (d.folder || '').trim();
       d.exercises = d.exercises.filter((e) => e.name.trim()).map((e) => ({ name: e.name.trim(), sets: Math.max(1, parseInt(e.sets, 10) || 3), reps: parseInt(e.reps, 10) || '', rest: parseInt(e.rest, 10) || 90 }));
       if (!d.name) { toast('Give the routine a name'); document.getElementById('r-name').focus(); return; }
@@ -916,13 +942,12 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.dataset.action === 'pick-exercise') { progressExercise = t.value; rerender(); }
-  // refresh the "Works" line once an exercise name is finished
   if (t.dataset.ex !== undefined && t.dataset.key === 'name' && draft) rerender();
   if (t.dataset.action === 'import' && t.files[0]) importData(t.files[0]);
 });
-// Enter in the "add exercise" box adds it
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id === 'new-ex') { ev.preventDefault(); document.querySelector('[data-action="w-ex-add"]').click(); }
+  if (ev.key === 'Enter' && ev.target.classList.contains('big-num')) ev.target.blur();
 });
 
 /* ---------- backup ---------- */
