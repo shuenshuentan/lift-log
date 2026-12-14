@@ -6,7 +6,7 @@ A simple workout tracker that runs in the browser and can be saved to the iPhone
 - Log a workout set by set: weight, reps, tick it off, and a rest timer starts
 - See what you lifted last time next to every set
 - Progress charts (estimated 1-rep max), personal bests and history per exercise
-- Muscle recovery: an estimate of how recovered each muscle is, based on the sets you've logged
+- Muscle recovery: a front and back body diagram coloured by how recovered each muscle is, based on the sets you've logged
 - Works offline; all data stays on your phone
 - Export and import a backup file
 

@@ -562,6 +562,55 @@ function viewProgress() {
     </div>`;
 }
 
+// Body diagram: [muscle, svg shape] for a front and a back view, drawn in a 160×380 box.
+// Shapes are mirrored left/right with mirror().
+const mirror = (s) => s.replace(/([MLQ]|\s)(-?[\d.]+) (-?[\d.]+)/g, (m, c, x, y) => `${c}${160 - +x} ${y}`);
+const ell = (cx, cy, rx, ry, rot = 0) => ({ e: [cx, cy, rx, ry, rot] });
+const BODY_FRONT = [
+  ['Shoulders', ell(44, 76, 14, 13)], ['Shoulders', ell(116, 76, 14, 13)],
+  ['Chest', { d: 'M78 64 L57 66 Q47 80 52 97 Q66 105 78 100 Z' }], ['Chest', { d: mirror('M78 64 L57 66 Q47 80 52 97 Q66 105 78 100 Z') }],
+  ['Biceps', ell(38, 108, 9, 20, 8)], ['Biceps', ell(122, 108, 9, 20, -8)],
+  ['Forearms', ell(31, 152, 8, 22, 10)], ['Forearms', ell(129, 152, 8, 22, -10)],
+  ['Abs', { d: 'M62 106 L98 106 L96 168 Q80 176 64 168 Z' }],
+  ['Quads', ell(66, 236, 15, 42, 4)], ['Quads', ell(94, 236, 15, 42, -4)],
+  ['Calves', ell(64, 318, 10, 32, 2)], ['Calves', ell(96, 318, 10, 32, -2)]
+];
+const BODY_BACK = [
+  ['Upper back', { d: 'M80 50 L60 66 L67 100 L80 110 L93 100 L100 66 Z' }],
+  ['Lower back', { d: 'M69 128 L80 135 L91 128 L93 168 L67 168 Z' }],
+  ['Rear delts', ell(44, 76, 14, 13)], ['Rear delts', ell(116, 76, 14, 13)],
+  ['Lats', { d: 'M58 82 Q46 104 56 132 L68 146 L70 124 L64 104 Z' }], ['Lats', { d: mirror('M58 82 Q46 104 56 132 L68 146 L70 124 L64 104 Z') }],
+  ['Triceps', ell(38, 108, 9, 20, 8)], ['Triceps', ell(122, 108, 9, 20, -8)],
+  ['Forearms', ell(31, 152, 8, 22, 10)], ['Forearms', ell(129, 152, 8, 22, -10)],
+  ['Glutes', ell(69, 188, 14, 16)], ['Glutes', ell(91, 188, 14, 16)],
+  ['Hamstrings', ell(66, 244, 14, 36, 4)], ['Hamstrings', ell(94, 244, 14, 36, -4)],
+  ['Calves', ell(64, 312, 11, 30, 2)], ['Calves', ell(96, 312, 11, 30, -2)]
+];
+// Neutral silhouette pieces (head, neck, hands, hips, knees, feet)
+const BODY_BASE = `<g stroke="#2A2D33" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M44 78 L37 128 L29 182" stroke-width="20"/><path d="M116 78 L123 128 L131 182" stroke-width="20"/>
+    <path d="M66 196 L65 280 L62 352" stroke-width="24"/><path d="M94 196 L95 280 L98 352" stroke-width="24"/></g>
+  <circle cx="80" cy="30" r="18"/><rect x="71" y="44" width="18" height="18" rx="5"/>
+  <path d="M54 62 Q80 54 106 62 L110 98 L104 170 L108 204 L52 204 L56 170 L50 98 Z"/>
+  <circle cx="28" cy="186" r="8"/><circle cx="132" cy="186" r="8"/>
+  <ellipse cx="61" cy="360" rx="11" ry="6"/><ellipse cx="99" cy="360" rx="11" ry="6"/>`;
+let selectedMuscle = null;
+function anatomySvg(rec) {
+  const by = Object.fromEntries(rec.map((r) => [r.name, r]));
+  const shape = ([m, s]) => {
+    const r = by[m]; const sel = selectedMuscle === m;
+    const attrs = `fill="${recoveryColor(r.pct)}" fill-opacity="${sel ? 1 : 0.85}" stroke="${sel ? '#F2F3F5' : '#0F1012'}" stroke-width="${sel ? 2.5 : 1.5}" data-action="muscle-pick" data-m="${esc(m)}" class="mus"`;
+    const label = `<title>${esc(m)} ${r.pct}%</title>`;
+    if (s.e) { const [cx, cy, rx, ry, rot] = s.e; return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${cx} ${cy})" ${attrs}>${label}</ellipse>`; }
+    return `<path d="${s.d}" ${attrs}>${label}</path>`;
+  };
+  const figure = (parts, x, title) => `<g transform="translate(${x} 0)">
+      <g fill="#2A2D33">${BODY_BASE}</g>${parts.map(shape).join('')}
+      <text x="80" y="378" text-anchor="middle" fill="#9BA1AA" font-size="11" font-weight="600" letter-spacing="1">${title}</text></g>`;
+  return `<svg class="anatomy" viewBox="0 0 340 384" role="img" aria-label="Body diagram coloured by how recovered each muscle is. The bars below list the same figures.">
+    ${figure(BODY_FRONT, 0, 'FRONT')}${figure(BODY_BACK, 180, 'BACK')}</svg>`;
+}
+
 const recoveryEditing = new Set(); // exercises set up on the Recovery screen this visit
 function viewRecovery() {
   const rec = recovery();
@@ -575,6 +624,13 @@ function viewRecovery() {
     .sort((a, b) => b.ready.pct - a.ready.pct);
   return `
     <div class="page-head"><div><div class="eyebrow">${ready} of ${rec.length} muscles ready</div><h1 class="display" style="margin-top:4px">Recovery</h1></div></div>
+    <div class="card anatomy-card">
+      ${anatomySvg(rec)}
+      <div class="legend"><span><i style="background:#FF9F5A"></i>Under 60%</span><span><i style="background:#F2C94C"></i>60–89%</span><span><i style="background:var(--accent)"></i>Ready</span></div>
+      ${selectedMuscle && rec.find((r) => r.name === selectedMuscle)
+        ? `<div class="pick-detail">${recoveryBar(rec.find((r) => r.name === selectedMuscle))}</div>`
+        : '<div class="muted" style="font-size:13px;text-align:center">Tap a muscle for details</div>'}
+    </div>
     ${suggestions.length ? `<div class="card">
       <div class="label-accent">Best to train now</div>
       ${suggestions.slice(0, 3).map((x) => `<div class="row-item" style="padding:0;background:none">
@@ -730,6 +786,7 @@ document.addEventListener('click', (ev) => {
     case 'filter': routineFilter = t.dataset.folder; rerender(); break;
     case 'ex-add': draft.exercises.push(ex('', 3, 10, 90)); rerender(); { const ins = app.querySelectorAll('[data-key="name"]'); ins[ins.length - 1].focus(); } break;
     case 'ex-remove': draft.exercises.splice(+t.dataset.i, 1); musclePickerOpen = ''; rerender(); break;
+    case 'muscle-pick': selectedMuscle = selectedMuscle === t.dataset.m ? null : t.dataset.m; rerender(); break;
     case 'muscles-toggle': musclePickerOpen = musclePickerOpen === t.dataset.i ? '' : t.dataset.i; rerender(); break;
     case 'muscle-cycle': {
       const name = (t.dataset.name || '').trim(); if (!name) return;
