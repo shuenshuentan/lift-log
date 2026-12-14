@@ -1,6 +1,6 @@
 // Offline support. Network first, so a new version shows up as soon as it's published;
 // the cache is only used when the phone is offline (or the network is very slow).
-const CACHE = 'liftlog-v6';
+const CACHE = 'liftlog-v7';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

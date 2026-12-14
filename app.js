@@ -40,6 +40,7 @@ const icon = {
   gear: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
   dumbbell: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>',
   up: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
+  chev: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   x: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 };
 
@@ -275,6 +276,10 @@ function finishWorkout() {
 }
 
 /* ---------- views ---------- */
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}
 function viewToday() {
   const now = Date.now();
   const today0 = startOfDay(now);
@@ -282,81 +287,86 @@ function viewToday() {
   for (let i = 6; i >= 0; i--) {
     const d0 = today0 - i * DAY;
     const on = db.workouts.some((w) => startOfDay(w.end || w.start) === d0);
-    days.push(`<div class="${i === 0 ? 'today' : ''}">${new Date(d0).toLocaleDateString('en-GB', { weekday: 'narrow' })}<i class="${on ? 'on' : ''}"></i></div>`);
+    days.push(`<div class="${i === 0 ? 'today' : ''}"><span>${new Date(d0).toLocaleDateString('en-GB', { weekday: 'narrow' })}</span><i class="${on ? 'on' : ''}"></i></div>`);
   }
   const recentWeek = db.workouts.filter((w) => (w.end || w.start) > now - 7 * DAY);
   const vol = recentWeek.reduce((t, w) => t + volume(w), 0);
   const prs = recentWeek.reduce((t, w) => t + (w.prs || 0), 0);
+  const rec = recovery();
 
-  // Up next: the routine after the one done most recently, in list order
+  // Suggested: the next routine in rotation, unless its muscles are still sore and another one is ready
   let next = db.routines[0];
   const lastW = [...db.workouts].reverse().find((w) => w.routineId && db.routines.some((r) => r.id === w.routineId));
   if (lastW) {
     const i = db.routines.findIndex((r) => r.id === lastW.routineId);
     next = db.routines[(i + 1) % db.routines.length];
   }
+  if (next) {
+    const nr = routineReadiness(next, rec);
+    const best = db.routines.map((r) => ({ r, ready: routineReadiness(r, rec) })).filter((x) => x.ready).sort((a, b) => b.ready.pct - a.ready.pct)[0];
+    if (nr && nr.pct < 60 && best && best.ready.pct >= 80) next = best.r;
+  }
   const lastDone = (rid) => { const w = [...db.workouts].reverse().find((x) => x.routineId === rid); return w ? 'last done ' + relDay(w.end || w.start) : 'not done yet'; };
-  const rec = recovery();
   const tired = rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct);
-  const recCard = `<div style="display:flex;flex-direction:column;gap:10px">
-      <div class="section-head"><h2>Recovery</h2><a href="#/recovery">See all</a></div>
-      <a class="card flat rec-card" href="#/recovery">
-        ${tired.length
-          ? tired.slice(0, 4).map(recoveryBar).join('') + `<div class="rec-sub">${rec.length - tired.length} of ${rec.length} muscles ready</div>`
-          : '<div class="rec-fresh"><span class="dot" style="background:var(--accent)"></span>All muscles recovered and ready to train</div>'}
-      </a></div>`;
 
   let hero;
   if (db.active) {
     const a = db.active;
-    hero = `<div class="card">
+    const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
+    hero = `<div class="card hero">
       <div class="label-accent">In progress</div>
-      <div><div class="display" style="font-size:24px;font-weight:700">${esc(a.name)}</div>
-      <div class="muted" style="margin-top:4px">${doneSets(a).length} sets done · started ${new Date(a.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div></div>
-      <a class="btn primary block" href="#/workout">Resume workout</a></div>`;
+      <div class="hero-title">${esc(a.name)}</div>
+      <div class="muted">${doneSets(a).length} of ${total} sets done · <span data-clock>${clock(Date.now() - a.start)}</span></div>
+      <a class="btn primary block" href="#/workout">${icon.play} Resume workout</a></div>`;
   } else if (next) {
     const ready = routineReadiness(next, rec);
-    hero = `<div class="card">
-      <div class="label-accent">Up next</div>
-      <div><div class="display" style="font-size:24px;font-weight:700">${esc(next.name)}</div>
-      <div class="muted" style="margin-top:4px">${next.exercises.length} exercises · ${lastDone(next.id)}</div></div>
-      ${ready ? `<a href="#/recovery" class="ready-line"><span class="dot" style="background:${recoveryColor(ready.pct)}"></span>Muscles ${ready.pct}% recovered${ready.sore.length ? ` · ${esc(ready.sore.join(', '))} still recovering` : ''}</a>` : ''}
-      <div style="font-size:14px;color:var(--text-2);line-height:1.6">${next.exercises.map((e) => esc(e.name)).join(' · ')}</div>
+    hero = `<div class="card hero">
+      <div class="hero-top">
+        <div class="hero-text">
+          <div class="label-accent">Suggested today</div>
+          <div class="hero-title">${esc(next.name)}</div>
+          <div class="muted hero-meta">${next.exercises.length} exercises · ${lastDone(next.id)}${ready ? `<br>Muscles <b style="color:${recoveryColor(ready.pct)}">${ready.pct}% recovered</b>` : ''}</div>
+        </div>
+        <a class="hero-body" href="#/recovery" aria-label="See muscle recovery">${anatomySvg(rec, { mini: true })}</a>
+      </div>
       <button class="btn primary block" data-action="start" data-id="${next.id}">${icon.play} Start workout</button>
       <button class="link-btn" data-action="start-empty" style="align-self:center">or start an empty workout</button></div>`;
   } else {
-    hero = `<div class="card"><div class="label-accent">Get started</div>
-      <div class="muted">Build your first routine, or just start lifting and add exercises as you go.</div>
+    hero = `<div class="card hero"><div class="label-accent">Get started</div>
+      <div class="hero-title">Your first routine</div>
+      <div class="muted">Build a routine, or just start lifting and add exercises as you go.</div>
       <a class="btn primary block" href="#/routine/new">Build a routine</a>
       <button class="btn block" data-action="start-empty">Start an empty workout</button></div>`;
   }
 
   const recent = [...db.workouts].reverse().slice(0, 5).map((w) => `
-    <a class="row-item" href="#/history/${w.id}">
-      <div class="tile">${icon.dumbbell}</div>
+    <a class="line-item" href="#/history/${w.id}">
       <div class="grow"><div class="title">${esc(w.name)}</div>
       <div class="sub">${dateLong(w.end || w.start)} · ${minutes((w.end || w.start) - w.start)} · ${fmt(Math.round(volume(w)))} ${unit()}</div></div>
       ${w.prs ? `<span class="badge">${w.prs} PR${w.prs > 1 ? 's' : ''}</span>` : ''}
+      <span class="chev">${icon.chev}</span>
     </a>`).join('');
 
   return `
     <div class="page-head">
       <div><div class="eyebrow">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-      <h1 class="display" style="margin-top:4px">Today</h1></div>
+      <h1 class="display">${greeting()}</h1></div>
       <a class="icon-btn" href="#/settings" aria-label="Settings">${icon.gear}</a>
     </div>
     <div class="week" aria-label="Workouts in the last 7 days">${days.join('')}</div>
     ${hero}
-    <div class="stats">
-      <div class="stat"><b>${recentWeek.length}</b><span>workouts, last 7 days</span></div>
-      <div class="stat"><b>${vol >= 10000 ? fmt(Math.round(vol / 100) / 10) + 't' : fmt(Math.round(vol))}</b><span>${vol >= 10000 ? 'tonnes' : unit()} lifted</span></div>
-      <div class="stat"><b>${prs}</b><span>new personal bests</span></div>
+    <div class="big-stats">
+      <div><b>${recentWeek.length}</b><span>workouts this week</span></div>
+      <div><b>${vol >= 10000 ? fmt(Math.round(vol / 100) / 10) + 't' : fmt(Math.round(vol))}</b><span>${vol >= 10000 ? 'lifted' : unit() + ' lifted'}</span></div>
+      <div><b>${prs}</b><span>new bests</span></div>
     </div>
-    ${recCard}
-    <div style="display:flex;flex-direction:column;gap:10px">
+    ${tired.length ? `<section>
+      <div class="section-head"><h2>Still recovering</h2><a href="#/recovery">Body</a></div>
+      <a class="card rec-card" href="#/recovery">${tired.slice(0, 3).map(recoveryBar).join('')}</a></section>` : ''}
+    <section>
       <div class="section-head"><h2>Recent</h2>${db.workouts.length ? '<a href="#/progress">Progress</a>' : ''}</div>
-      ${recent || '<div class="empty">Finished workouts will show up here.</div>'}
-    </div>`;
+      ${recent ? `<div class="lines">${recent}</div>` : '<div class="empty">Finished workouts will show up here.</div>'}
+    </section>`;
 }
 
 let routineFilter = 'All';
@@ -439,20 +449,31 @@ function viewWorkout() {
   const a = db.active;
   if (!a) return `<div class="empty">No workout in progress.</div><a class="btn primary block" href="#/today">Go to Today</a>`;
   const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
+  const done = doneSets(a).length;
   return `
     <header class="wk-head">
-      <a class="icon-btn plain" href="#/today" aria-label="Minimise workout">${icon.down}</a>
-      <div class="mid"><h1>${esc(a.name)}</h1><div class="meta num"><span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length}/${total} sets</div></div>
-      <button class="btn primary small" data-action="finish" style="min-height:44px">Finish</button>
+      <div class="wk-bar">
+        <a class="icon-btn plain" href="#/today" aria-label="Minimise workout">${icon.down}</a>
+        <div class="mid"><h1>${esc(a.name)}</h1><div class="meta num"><span data-clock>${clock(Date.now() - a.start)}</span> · ${done} of ${total} sets</div></div>
+        <button class="btn primary small" data-action="finish">Finish</button>
+      </div>
+      <div class="wk-progress" role="progressbar" aria-label="Sets completed" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${total ? (done / total) * 100 : 0}%"></i></div>
     </header>
     <div id="rest-slot">${restHtml()}</div>
-    ${a.exercises.map((e, ei) => `
-      <section class="ex">
+    ${a.exercises.map((e, ei) => {
+      const mm = musclesFor(e.name);
+      return `
+      <section class="card ex">
         <div class="ex-title">
-          <div><h2>${esc(e.name)}</h2><div class="sub">${e.rest ? 'Rest ' + clock(e.rest * 1000) : ''}</div></div>
+          <div class="grow">
+            <div class="label-accent muted-label">Exercise ${ei + 1} of ${a.exercises.length}</div>
+            <h2>${esc(e.name)}</h2>
+            <div class="sub">${mm.p.length ? esc([...mm.p, ...mm.s].join(' · ')) : (e.rest ? 'Rest ' + clock(e.rest * 1000) : '')}</div>
+          </div>
+          ${mm.p.length ? `<div class="ex-fig">${muscleFigure(e.name)}</div>` : ''}
           <button class="icon-btn plain" data-action="w-ex-remove" data-ei="${ei}" aria-label="Remove ${esc(e.name)}">${icon.x}</button>
         </div>
-        <div class="cols head"><span>Set</span><span>Previous</span><span>${unit()}</span><span>Reps</span><span></span></div>
+        <div class="cols head"><span>Set</span><span>Last</span><span>${unit()}</span><span>Reps</span><span></span></div>
         ${e.sets.map((s, si) => `
           <div class="cols set-row ${s.done ? 'done' : ''}">
             <span class="n">${si + 1}</span>
@@ -463,28 +484,51 @@ function viewWorkout() {
           </div>`).join('')}
         <div class="ex-actions">
           <button class="btn small" data-action="add-set" data-ei="${ei}">+ Add set</button>
-          <button class="btn small" data-action="remove-set" data-ei="${ei}" ${e.sets.length <= 1 ? 'disabled style="opacity:.4"' : ''} aria-label="Remove last set">− Set</button>
+          <button class="btn small" data-action="remove-set" data-ei="${ei}" ${e.sets.length <= 1 ? 'disabled' : ''} aria-label="Remove last set">− Set</button>
         </div>
-      </section>`).join('')}
-    <div class="sheet">
-      <div class="line">
-        <input id="new-ex" class="input" placeholder="Add an exercise" list="exnames2" autocomplete="off" aria-label="Exercise name">
-        <button class="btn primary small" data-action="w-ex-add" style="min-height:48px">Add</button>
-      </div>
+      </section>`;
+    }).join('')}
+    <div class="card add-ex">
+      <input id="new-ex" class="input" placeholder="Add an exercise" list="exnames2" autocomplete="off" aria-label="Exercise name">
+      <button class="btn primary small" data-action="w-ex-add">Add</button>
       <datalist id="exnames2">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
     </div>
     <button class="btn danger block" data-action="discard">Discard workout</button>`;
 }
+// The next set still to do, for the rest card
+function nextSetText() {
+  const a = db.active; if (!a) return '';
+  for (const e of a.exercises) {
+    const i = e.sets.findIndex((s) => !s.done);
+    if (i >= 0) {
+      const s = e.sets[i]; const kg = s.kg || s.kgHint; const reps = s.reps || s.repsHint;
+      return `Next: ${esc(e.name)}, set ${i + 1}${kg && reps ? ` · ${esc(kg)} ${unit()} × ${esc(reps)}` : ''}`;
+    }
+  }
+  return 'All sets done. Tap Finish when you are ready.';
+}
+const RING_R = 30, RING_C = 2 * Math.PI * RING_R;
 function restHtml() {
   const a = db.active;
   if (!a || !a.restEnd) return '';
   const left = a.restEnd - Date.now();
   const over = left <= 0;
-  return `<div class="rest ${over ? 'over' : ''}" style="margin-top:8px">
-    <span class="t">${over ? 'Rest over, next set' : 'Rest'} <b class="num" data-rest>${over ? '' : clock(left)}</b></span>
-    <button data-action="rest-adj" data-d="-15">−15s</button>
-    <button data-action="rest-adj" data-d="15">+15s</button>
-    <button data-action="rest-skip">${over ? 'Close' : 'Skip'}</button></div>`;
+  const frac = over ? 0 : Math.min(1, left / (a.restTotal || 90000));
+  return `<div class="card rest ${over ? 'over' : ''}">
+    <svg class="ring" width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="Rest timer">
+      <circle cx="38" cy="38" r="${RING_R}" class="ring-bg"/>
+      <circle cx="38" cy="38" r="${RING_R}" class="ring-fg" data-ring stroke-dasharray="${(RING_C * frac).toFixed(1)} ${RING_C.toFixed(1)}" transform="rotate(-90 38 38)"/>
+      <text x="38" y="44" text-anchor="middle" data-rest>${over ? 'Go' : clock(left)}</text>
+    </svg>
+    <div class="rest-body">
+      <div class="label-accent muted-label">${over ? 'Rest over' : 'Rest'}</div>
+      <div class="rest-next">${nextSetText()}</div>
+      <div class="rest-btns">
+        <button data-action="rest-adj" data-d="-15">−15s</button>
+        <button data-action="rest-adj" data-d="15">+15s</button>
+        <button data-action="rest-skip" class="solid">${over ? 'Close' : 'Skip'}</button>
+      </div>
+    </div></div>`;
 }
 
 let progressExercise = null;
@@ -522,8 +566,9 @@ function viewProgress() {
     const lastPt = pts[pts.length - 1].split(',');
     chart = `<svg role="img" aria-label="Estimated one-rep max for ${esc(progressExercise)} across ${sessions.length} sessions" viewBox="-6 -8 352 136" preserveAspectRatio="none">
       <path d="M0 ${H}H${W}M0 ${H / 2}H${W}M0 0H${W}" stroke="#2A2D33" stroke-width="1" vector-effect="non-scaling-stroke"/>
-      ${pts.length > 1 ? `<polyline points="${pts.join(' ')}" fill="none" stroke="#C8F04B" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : ''}
-      <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="5" fill="#C8F04B"/>
+      <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F5F7" stop-opacity=".22"/><stop offset="1" stop-color="#F4F5F7" stop-opacity="0"/></linearGradient></defs>
+      ${pts.length > 1 ? `<polygon points="${pts[0].split(',')[0]},${H} ${pts.join(' ')} ${lastPt[0]},${H}" fill="url(#area)"/><polyline points="${pts.join(' ')}" fill="none" stroke="#F4F5F7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : ''}
+      <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="5" fill="#F4F5F7"/>
     </svg>
     <div class="axis"><span>${dateShort(t0)}</span><span>${fmt(Math.round(lo))}–${fmt(Math.round(hi))} ${unit()}</span><span>${dateShort(t1)}</span></div>`;
   }
@@ -576,19 +621,32 @@ function recoveryShade(pct) {
 }
 let selectedMuscle = null;
 let recoveryMode = 'body';
-function anatomySvg(rec) {
+const BODY_LINE = '#4E525C', BODY_FILL = '#111216';
+function anatomySvg(rec, opts = {}) {
   const by = Object.fromEntries(rec.map((r) => [r.name, r]));
-  const line = '#7C828C';
+  const mini = !!opts.mini;
   const shape = ([m, d]) => {
-    const r = by[m]; const sel = selectedMuscle === m;
-    // sore muscles are solid; recovered ones are softer so the body stays calm
-    const op = sel ? 1 : (0.95 - 0.25 * (r.pct / 100)).toFixed(2);
-    return `<path d="${d}" fill="${recoveryShade(r.pct)}" fill-opacity="${op}" stroke="${sel ? '#FFFFFF' : line}" stroke-width="${sel ? 2 : 0.9}" stroke-linejoin="round" data-action="muscle-pick" data-m="${esc(m)}" class="mus"><title>${esc(m)} ${r.pct}%</title></path>`;
+    const r = by[m]; const sel = !mini && selectedMuscle === m;
+    // sore muscles are solid; recovered ones are a little softer so the body stays calm
+    const op = sel ? 1 : (0.95 - 0.3 * (r.pct / 100)).toFixed(2);
+    const act = mini ? '' : ` data-action="muscle-pick" data-m="${esc(m)}" class="mus"`;
+    return `<path d="${d}" fill="${recoveryShade(r.pct)}" fill-opacity="${op}" stroke="${sel ? '#FFFFFF' : BODY_LINE}" stroke-width="${sel ? 2 : 0.9}" stroke-linejoin="round"${act}>${mini ? '' : `<title>${esc(m)} ${r.pct}%</title>`}</path>`;
   };
   const order = (parts) => [...parts.filter((p) => p[0] !== selectedMuscle), ...parts.filter((p) => p[0] === selectedMuscle)];
-  const figure = (parts, x) => `<g transform="translate(${x} 0)"><path d="${BODY.outline}" fill="#15171A" stroke="${line}" stroke-width="1.3"/>${order(parts).map(shape).join('')}</g>`;
-  return `<svg class="anatomy" viewBox="-6 -4 432 438" role="img" aria-label="Front and back body diagram coloured from red (sore) to green (recovered)">
+  const figure = (parts, x) => `<g transform="translate(${x} 0)"><path d="${BODY.outline}" fill="${BODY_FILL}" stroke="${BODY_LINE}" stroke-width="1.3"/>${order(parts).map(shape).join('')}</g>`;
+  return `<svg class="${mini ? 'anatomy-mini' : 'anatomy'}" viewBox="-6 -4 432 438" ${mini ? 'aria-hidden="true"' : 'role="img" aria-label="Front and back body diagram coloured from red (sore) to green (recovered)"'}>
     ${figure(BODY.front, 0)}${figure(BODY.back, 220)}</svg>`;
+}
+// Small figure for one exercise: main muscles white, helpers grey; front or back, whichever shows more
+function muscleFigure(name) {
+  const mm = musclesFor(name);
+  const count = (parts) => parts.filter(([m]) => mm.p.includes(m)).length;
+  const parts = count(BODY.back) > count(BODY.front) ? BODY.back : BODY.front;
+  const shapes = parts.map(([m, d]) => {
+    const fill = mm.p.includes(m) ? '#F4F5F7' : mm.s.includes(m) ? '#8A8F99' : 'none';
+    return `<path d="${d}" fill="${fill}" stroke="${BODY_LINE}" stroke-width="1.2"/>`;
+  }).join('');
+  return `<svg viewBox="16 0 168 424" width="40" height="100" role="img" aria-label="Works ${esc([...mm.p, ...mm.s].join(', '))}"><path d="${BODY.outline}" fill="${BODY_FILL}" stroke="${BODY_LINE}" stroke-width="2"/>${shapes}</svg>`;
 }
 
 const recoveryEditing = new Set(); // exercises set up on the Recovery screen this visit
@@ -605,11 +663,11 @@ function viewRecovery() {
     .filter((x) => x.ready)
     .sort((a, b) => b.ready.pct - a.ready.pct);
   return `
-    <div class="page-head"><h1 class="display">Recovery</h1></div>
-    <div class="stats">
-      <div class="stat"><b>${lastW ? daysAgo(lastW.end || lastW.start) : '–'}</b><span>last workout</span></div>
-      <div class="stat"><b>${ready}</b><span>fresh muscles</span></div>
-      <div class="stat"><b>${rec.length - ready}</b><span>recovering</span></div>
+    <div class="page-head"><div><div class="eyebrow">${ready} of ${rec.length} muscles ready</div><h1 class="display">Recovery</h1></div></div>
+    <div class="big-stats">
+      <div><b>${lastW ? daysAgo(lastW.end || lastW.start) : '–'}</b><span>since last workout</span></div>
+      <div><b>${ready}</b><span>fresh</span></div>
+      <div><b>${rec.length - ready}</b><span>recovering</span></div>
     </div>
     <div class="card anatomy-card">
       <div class="seg" role="tablist">
@@ -619,18 +677,20 @@ function viewRecovery() {
       ${recoveryMode === 'body' ? `
         <div class="anatomy-labels"><span>Front</span><span>Back</span></div>
         ${anatomySvg(rec)}
-        <div class="scale"><i></i><div><span>Fatigued</span><span>Recovered</span></div></div>
+        <div class="scale"><i></i><div><span>Sore</span><span>Recovered</span></div></div>
         ${selectedMuscle && rec.find((r) => r.name === selectedMuscle)
           ? `<div class="pick-detail">${recoveryBar(rec.find((r) => r.name === selectedMuscle))}</div>`
           : '<div class="muted" style="font-size:13px;text-align:center">Tap a muscle for details</div>'}`
       : groups.map((g) => `<div class="rec-group"><div class="mini-label">${g}</div>${rec.filter((r) => r.group === g).map(recoveryBar).join('')}</div>`).join('')}
     </div>
-    ${suggestions.length ? `<div class="card">
-      <div class="label-accent">Best to train now</div>
-      ${suggestions.slice(0, 3).map((x) => `<div class="row-item" style="padding:0;background:none">
-        <div class="grow"><div class="title">${esc(x.r.name)}</div><div class="sub">Its muscles are ${x.ready.pct}% recovered</div></div>
-        <button class="play" data-action="start" data-id="${x.r.id}" aria-label="Start ${esc(x.r.name)}">${icon.play}</button></div>`).join('')}
-    </div>` : ''}
+    ${recoveryMode === 'body' && rec.some((r) => r.pct < 90) ? `<section>
+      <div class="section-head"><h2>Still recovering</h2></div>
+      <div class="card rec-card">${rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct).map(recoveryBar).join('')}</div></section>` : ''}
+    ${suggestions.length ? `<section>
+      <div class="section-head"><h2>Best to train now</h2></div>
+      <div class="lines">${suggestions.slice(0, 3).map((x) => `<div class="line-item">
+        <div class="grow"><div class="title">${esc(x.r.name)}</div><div class="sub">Its muscles are <b style="color:${recoveryColor(x.ready.pct)}">${x.ready.pct}% recovered</b></div></div>
+        <button class="play" data-action="start" data-id="${x.r.id}" aria-label="Start ${esc(x.r.name)}">${icon.play}</button></div>`).join('')}</div></section>` : ''}
     ${unknown.length ? `<div class="card flat"><div class="muted" style="font-size:14px;line-height:1.5">The app couldn't tell which muscles these work, so set them here to count them:</div>
       ${unknown.map((n, k) => `<div><div style="font-weight:600;margin-bottom:2px">${esc(n)}</div>${musclePicker(n, 'u' + k)}</div>`).join('')}</div>` : ''}
     <div class="muted" style="font-size:13px;line-height:1.5;padding:0 4px">This is an estimate from the sets you've logged and typical recovery times (about 2–3 days for big muscles, 1–2 for small ones; more sets take longer). Sleep, food, stress and soreness matter too, so go by how you feel.</div>`;
@@ -650,7 +710,7 @@ function viewHistory(id) {
       <div class="stat"><b>${w.prs || 0}</b><span>personal bests</span></div>
     </div>
     ${w.exercises.map((e) => `<div style="display:flex;flex-direction:column;gap:8px">
-      <div class="section-head"><h2 style="color:var(--accent)">${esc(e.name)}</h2></div>
+      <div class="section-head"><h2 style="color:var(--text);font-size:15px">${esc(e.name)}</h2></div>
       <div class="hist">${e.sets.map((s, i) => `<div><span>Set ${i + 1}</span><span>${fmt(num(s.kg))} ${unit()} × ${fmt(num(s.reps))}</span></div>`).join('')}</div></div>`).join('')}
     <button class="btn danger block" data-action="delete-workout" data-id="${w.id}">Delete this workout</button>`;
 }
@@ -726,7 +786,11 @@ setInterval(() => {
     if (left <= 0 && el && !el.closest('.over')) {
       const slot = document.getElementById('rest-slot'); if (slot) slot.innerHTML = restHtml();
       if (navigator.vibrate) navigator.vibrate(300);
-    } else if (el) el.textContent = clock(left);
+    } else if (el && left > 0) {
+      el.textContent = clock(left);
+      const ring = document.querySelector('[data-ring]');
+      if (ring) ring.setAttribute('stroke-dasharray', `${(RING_C * Math.min(1, left / (db.active.restTotal || 90000))).toFixed(1)} ${RING_C.toFixed(1)}`);
+    }
   }
 }, 1000);
 
@@ -749,6 +813,7 @@ document.addEventListener('click', (ev) => {
         s.done = true;
         const rest = a.exercises[ei].rest || 90;
         a.restEnd = Date.now() + rest * 1000;
+        a.restTotal = rest * 1000;
       } else s.done = false;
       save(); rerender(); break;
     }
@@ -768,7 +833,7 @@ document.addEventListener('click', (ev) => {
       a.exercises.push(newWorkoutExercise(name, r ? r.sets : 3, r ? r.reps : '', r ? r.rest : 90));
       save(); rerender(); break;
     }
-    case 'rest-adj': a.restEnd = Math.max(Date.now(), a.restEnd) + (+t.dataset.d) * 1000; save(); document.getElementById('rest-slot').innerHTML = restHtml(); break;
+    case 'rest-adj': a.restEnd = Math.max(Date.now(), a.restEnd) + (+t.dataset.d) * 1000; a.restTotal = Math.max(a.restTotal || 0, a.restEnd - Date.now()); save(); document.getElementById('rest-slot').innerHTML = restHtml(); break;
     case 'rest-skip': a.restEnd = null; save(); document.getElementById('rest-slot').innerHTML = ''; break;
     case 'finish': finishWorkout(); break;
     case 'discard':
