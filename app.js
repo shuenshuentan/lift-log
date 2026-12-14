@@ -283,13 +283,16 @@ function greeting() {
 function viewToday() {
   const now = Date.now();
   const today0 = startOfDay(now);
+  // This calendar week, Monday to Sunday
+  const monday = today0 - ((new Date(today0).getDay() + 6) % 7) * DAY;
   const days = [];
-  for (let i = 6; i >= 0; i--) {
-    const d0 = today0 - i * DAY;
+  for (let i = 0; i < 7; i++) {
+    const d0 = monday + i * DAY;
     const on = db.workouts.some((w) => startOfDay(w.end || w.start) === d0);
-    days.push(`<div class="${i === 0 ? 'today' : ''}"><span>${new Date(d0).toLocaleDateString('en-GB', { weekday: 'narrow' })}</span><i class="${on ? 'on' : ''}"></i></div>`);
+    const cls = d0 === today0 ? 'today' : d0 > today0 ? 'future' : '';
+    days.push(`<div class="${cls}"><span>${'MTWTFSS'[i]}</span><i class="${on ? 'on' : ''}">${new Date(d0).getDate()}</i></div>`);
   }
-  const recentWeek = db.workouts.filter((w) => (w.end || w.start) > now - 7 * DAY);
+  const recentWeek = db.workouts.filter((w) => (w.end || w.start) >= monday);
   const vol = recentWeek.reduce((t, w) => t + volume(w), 0);
   const prs = recentWeek.reduce((t, w) => t + (w.prs || 0), 0);
   const rec = recovery();
@@ -353,7 +356,7 @@ function viewToday() {
       <h1 class="display">${greeting()}</h1></div>
       <a class="icon-btn" href="#/settings" aria-label="Settings">${icon.gear}</a>
     </div>
-    <div class="week" aria-label="Workouts in the last 7 days">${days.join('')}</div>
+    <div class="week" aria-label="Workouts this week, Monday to Sunday">${days.join('')}</div>
     ${hero}
     <div class="big-stats">
       <div><b>${recentWeek.length}</b><span>workouts this week</span></div>

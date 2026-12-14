@@ -130,9 +130,10 @@ a.card { text-decoration: none; color: var(--text); }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .week div { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .week div.today { color: var(--text); }
-.week i { width: 28px; height: 28px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
-.week div.today i { border-color: var(--text); }
-.week i.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 14px rgba(255,255,255,.25); }
+.week i { width: 32px; height: 32px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.week div.future i { background: transparent; border-style: dashed; color: #5E626C; }
+.week div.today i { border-color: var(--text); color: var(--text); }
+.week div i.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 0 14px rgba(255,255,255,.25); }
 .hero { padding: 20px; gap: 16px; }
 .hero-top { display: flex; gap: 10px; align-items: center; }
 .hero-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
