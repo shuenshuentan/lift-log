@@ -1,5 +1,6 @@
-// Offline support: serve the app shell from cache, refresh it in the background.
-const CACHE = 'liftlog-v5';
+// Offline support. Network first, so a new version shows up as soon as it's published;
+// the cache is only used when the phone is offline (or the network is very slow).
+const CACHE = 'liftlog-v6';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -14,19 +15,19 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Stale-while-revalidate: answer from cache at once, then update the cache from the network.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 4000));
+      const res = await Promise.race([fetch(e.request, { cache: 'no-cache' }), timeout]);
+      if (res && (res.ok || res.type === 'opaque')) cache.put(e.request, res.clone());
+      return res;
+    } catch (err) {
       const cached = await cache.match(e.request, { ignoreSearch: true });
-      const network = fetch(e.request)
-        .then((res) => {
-          if (res && (res.ok || res.type === 'opaque')) cache.put(e.request, res.clone());
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
-  );
+      if (cached) return cached;
+      throw err;
+    }
+  })());
 });
