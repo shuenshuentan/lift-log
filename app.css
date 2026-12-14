@@ -49,7 +49,7 @@ h1, h2, h3 { margin: 0; }
   display: flex; flex-direction: column; gap: 22px;
   animation: fade .25s ease;
 }
-@keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { transform: translateY(6px); } to { transform: none; } }
 body.focus #app { padding-bottom: calc(var(--safe-bottom) + 40px); }
 section { display: flex; flex-direction: column; gap: 10px; }
 
@@ -286,4 +286,9 @@ a.card { text-decoration: none; color: var(--text); }
 }
 #toast.show { transform: translate(-50%, 0); opacity: 1; }
 
+@media (max-width: 380px) {
+  .hero-title { font-size: 27px; }
+  .hero-body { width: 100px; }
+  .page-head h1 { font-size: 30px; }
+}
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
