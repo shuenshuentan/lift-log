@@ -114,6 +114,105 @@ function exerciseSessions(name) {
   return out;
 }
 
+/* ---------- muscle recovery ---------- */
+// [muscle, base recovery hours after a hard session, group]
+const MUSCLES = [
+  ['Chest', 72, 'Push'], ['Shoulders', 48, 'Push'], ['Triceps', 48, 'Push'],
+  ['Lats', 72, 'Pull'], ['Upper back', 72, 'Pull'], ['Rear delts', 36, 'Pull'], ['Biceps', 48, 'Pull'], ['Forearms', 36, 'Pull'],
+  ['Quads', 72, 'Legs'], ['Hamstrings', 72, 'Legs'], ['Glutes', 72, 'Legs'], ['Calves', 36, 'Legs'],
+  ['Lower back', 72, 'Core'], ['Abs', 36, 'Core']
+];
+const MUSCLE_NAMES = MUSCLES.map((m) => m[0]);
+// Keyword rules, checked in order: [words to look for, primary muscles, secondary muscles]
+const MUSCLE_RULES = [
+  [['romanian', 'rdl', 'stiff leg', 'stiff-leg', 'good morning'], ['Hamstrings', 'Glutes'], ['Lower back']],
+  [['back extension', 'hyperextension'], ['Lower back'], ['Glutes', 'Hamstrings']],
+  [['leg extension'], ['Quads'], []],
+  [['leg curl', 'hamstring curl', 'nordic'], ['Hamstrings'], []],
+  [['face pull', 'reverse fly', 'reverse flye', 'rear delt'], ['Rear delts'], ['Upper back']],
+  [['hip thrust', 'glute bridge', 'kickback', 'abduct'], ['Glutes'], ['Hamstrings']],
+  [['deadlift'], ['Hamstrings', 'Glutes', 'Lower back'], ['Upper back', 'Quads', 'Forearms']],
+  [['squat', 'leg press', 'lunge', 'step up', 'step-up', 'hack'], ['Quads', 'Glutes'], ['Hamstrings']],
+  [['calf'], ['Calves'], []],
+  [['dip'], ['Chest', 'Triceps'], ['Shoulders']],
+  [['incline'], ['Chest', 'Shoulders'], ['Triceps']],
+  [['bench', 'chest press', 'push-up', 'push up', 'pushup', 'floor press'], ['Chest'], ['Triceps', 'Shoulders']],
+  [['fly', 'flye', 'pec deck', 'crossover'], ['Chest'], ['Shoulders']],
+  [['lateral raise', 'side raise', 'upright row'], ['Shoulders'], ['Upper back']],
+  [['overhead press', 'shoulder press', 'military', 'ohp', 'arnold', 'front raise', 'push press'], ['Shoulders'], ['Triceps']],
+  [['pullover'], ['Lats'], ['Chest']],
+  [['pull-up', 'pull up', 'pullup', 'chin-up', 'chin up', 'chinup', 'pulldown', 'pull down', 'pull-down'], ['Lats'], ['Biceps', 'Upper back']],
+  [['row'], ['Upper back', 'Lats'], ['Biceps', 'Rear delts']],
+  [['shrug'], ['Upper back'], []],
+  [['tricep', 'pushdown', 'push down', 'skull', 'close grip', 'close-grip', 'extension', 'kick back'], ['Triceps'], []],
+  [['hammer'], ['Biceps', 'Forearms'], []],
+  [['curl'], ['Biceps'], ['Forearms']],
+  [['wrist', 'farmer', 'grip'], ['Forearms'], []],
+  [['crunch', 'plank', 'sit-up', 'sit up', 'situp', 'leg raise', 'ab wheel', 'rollout', 'core', 'abs', 'russian twist', 'hollow'], ['Abs'], []]
+];
+function guessMuscles(name) {
+  const n = ' ' + name.toLowerCase() + ' ';
+  for (const [words, p, s] of MUSCLE_RULES) if (words.some((w) => n.includes(w))) return { p: [...p], s: [...s] };
+  return { p: [], s: [] };
+}
+function musclesFor(name) {
+  const own = db.muscles && db.muscles[name.toLowerCase().trim()];
+  return own || guessMuscles(name);
+}
+// Estimate how recovered each muscle is (0–100%) from the sets logged in the last week.
+// Each session adds fatigue in proportion to its effective sets (primary = 1, secondary = 0.5),
+// which fades linearly over a recovery time that grows with the number of sets.
+function recovery(now = Date.now()) {
+  const out = {};
+  MUSCLES.forEach(([m, base, group]) => { out[m] = { name: m, base, group, fatigue: 0, last: null, readyAt: 0 }; });
+  const sessions = db.workouts.slice();
+  if (db.active) sessions.push({ ...db.active, end: now });
+  sessions.forEach((w) => {
+    const t = w.end || w.start;
+    const eff = {};
+    w.exercises.forEach((e) => {
+      const n = e.sets.filter((s) => s.done).length;
+      if (!n) return;
+      const mm = musclesFor(e.name);
+      mm.p.forEach((m) => { eff[m] = (eff[m] || 0) + n; });
+      mm.s.forEach((m) => { eff[m] = (eff[m] || 0) + n * 0.5; });
+    });
+    Object.entries(eff).forEach(([m, sets]) => {
+      const r = out[m]; if (!r) return;
+      r.last = Math.max(r.last || 0, t);
+      const load = Math.min(1, sets / 6);               // ~6 hard sets = fully worked
+      const hours = r.base * (0.5 + 0.5 * Math.min(1, sets / 8));
+      const elapsed = (now - t) / 3600000;
+      r.fatigue += load * Math.max(0, 1 - elapsed / hours);
+      if (load > 0.1) r.readyAt = Math.max(r.readyAt, t + hours * 3600000 * (1 - 0.1 / load));
+    });
+  });
+  return MUSCLES.map(([m]) => {
+    const r = out[m];
+    r.pct = Math.round(100 * (1 - Math.min(1, r.fatigue)));
+    return r;
+  });
+}
+const recoveryColor = (pct) => (pct >= 90 ? 'var(--accent)' : pct >= 60 ? '#F2C94C' : '#FF9F5A');
+function recoveryNote(r, now = Date.now()) {
+  if (r.pct >= 90) return r.last ? 'Ready · trained ' + relDay(r.last) : 'Fresh';
+  const h = Math.max(1, Math.round((r.readyAt - now) / 3600000));
+  return 'Ready in ~' + (h >= 36 ? Math.round(h / 24) + ' days' : h + 'h') + ' · trained ' + relDay(r.last);
+}
+function recoveryBar(r) {
+  return `<div class="rec-row">
+    <div class="rec-top"><span class="rec-name">${esc(r.name)}</span><span class="rec-pct num" style="color:${recoveryColor(r.pct)}">${r.pct}%</span></div>
+    <div class="rec-track" role="img" aria-label="${esc(r.name)} ${r.pct}% recovered"><i style="width:${Math.max(3, r.pct)}%;background:${recoveryColor(r.pct)}"></i></div>
+    <div class="rec-sub">${recoveryNote(r)}</div></div>`;
+}
+// Average recovery of the primary muscles a routine works
+function routineReadiness(routine, rec) {
+  const set = new Set(routine.exercises.flatMap((e) => musclesFor(e.name).p));
+  const list = rec.filter((r) => set.has(r.name));
+  if (!list.length) return null;
+  return { pct: Math.round(list.reduce((t, r) => t + r.pct, 0) / list.length), sore: list.filter((r) => r.pct < 60).map((r) => r.name) };
+}
+
 /* ---------- toast ---------- */
 let toastTimer;
 function toast(msg) {
@@ -197,6 +296,15 @@ function viewToday() {
     next = db.routines[(i + 1) % db.routines.length];
   }
   const lastDone = (rid) => { const w = [...db.workouts].reverse().find((x) => x.routineId === rid); return w ? 'last done ' + relDay(w.end || w.start) : 'not done yet'; };
+  const rec = recovery();
+  const tired = rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct);
+  const recCard = `<div style="display:flex;flex-direction:column;gap:10px">
+      <div class="section-head"><h2>Recovery</h2><a href="#/recovery">See all</a></div>
+      <a class="card flat rec-card" href="#/recovery">
+        ${tired.length
+          ? tired.slice(0, 4).map(recoveryBar).join('') + `<div class="rec-sub">${rec.length - tired.length} of ${rec.length} muscles ready</div>`
+          : '<div class="rec-fresh"><span class="dot" style="background:var(--accent)"></span>All muscles recovered and ready to train</div>'}
+      </a></div>`;
 
   let hero;
   if (db.active) {
@@ -207,10 +315,12 @@ function viewToday() {
       <div class="muted" style="margin-top:4px">${doneSets(a).length} sets done · started ${new Date(a.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div></div>
       <a class="btn primary block" href="#/workout">Resume workout</a></div>`;
   } else if (next) {
+    const ready = routineReadiness(next, rec);
     hero = `<div class="card">
       <div class="label-accent">Up next</div>
       <div><div class="display" style="font-size:24px;font-weight:700">${esc(next.name)}</div>
       <div class="muted" style="margin-top:4px">${next.exercises.length} exercises · ${lastDone(next.id)}</div></div>
+      ${ready ? `<a href="#/recovery" class="ready-line"><span class="dot" style="background:${recoveryColor(ready.pct)}"></span>Muscles ${ready.pct}% recovered${ready.sore.length ? ` · ${esc(ready.sore.join(', '))} still recovering` : ''}</a>` : ''}
       <div style="font-size:14px;color:var(--text-2);line-height:1.6">${next.exercises.map((e) => esc(e.name)).join(' · ')}</div>
       <button class="btn primary block" data-action="start" data-id="${next.id}">${icon.play} Start workout</button>
       <button class="link-btn" data-action="start-empty" style="align-self:center">or start an empty workout</button></div>`;
@@ -242,6 +352,7 @@ function viewToday() {
       <div class="stat"><b>${vol >= 10000 ? fmt(Math.round(vol / 100) / 10) + 't' : fmt(Math.round(vol))}</b><span>${vol >= 10000 ? 'tonnes' : unit()} lifted</span></div>
       <div class="stat"><b>${prs}</b><span>new personal bests</span></div>
     </div>
+    ${recCard}
     <div style="display:flex;flex-direction:column;gap:10px">
       <div class="section-head"><h2>Recent</h2>${db.workouts.length ? '<a href="#/progress">Progress</a>' : ''}</div>
       ${recent || '<div class="empty">Finished workouts will show up here.</div>'}
@@ -273,6 +384,19 @@ function viewRoutines() {
 }
 
 let draft = null; // routine being edited
+let musclePickerOpen = ''; // key of the exercise whose muscle chips are showing
+function musclePicker(name, i) {
+  if (!name.trim()) return '';
+  const mm = musclesFor(name);
+  const summary = mm.p.length ? esc(mm.p.join(', ')) + (mm.s.length ? `<span class="muted"> + ${esc(mm.s.join(', '))}</span>` : '') : '<span class="muted">Muscles not set</span>';
+  const open = musclePickerOpen === String(i);
+  return `<button class="muscle-line" data-action="muscles-toggle" data-i="${esc(i)}" aria-expanded="${open}">
+      <span class="mini-label" style="flex:none">Works</span><span class="grow">${summary}</span><span class="link">${open ? 'Done' : 'Change'}</span></button>
+    ${open ? `<div class="mchips">${MUSCLE_NAMES.map((m) => {
+      const st = mm.p.includes(m) ? 'p' : mm.s.includes(m) ? 's' : '';
+      return `<button class="mchip ${st}" data-action="muscle-cycle" data-name="${esc(name)}" data-m="${esc(m)}" aria-label="${esc(m)}: ${st === 'p' ? 'main' : st === 's' ? 'helper' : 'not used'}">${esc(m)}</button>`;
+    }).join('')}</div><div class="muted" style="font-size:12px">Tap once for a main muscle, twice for a helper, three times to clear.</div>` : ''}`;
+}
 function viewRoutineEdit(id) {
   if (!draft || draft._for !== id) {
     const r = id === 'new' ? null : db.routines.find((x) => x.id === id);
@@ -303,6 +427,7 @@ function viewRoutineEdit(id) {
           <div class="field"><span class="mini-label">Target reps</span><input class="input" inputmode="numeric" data-ex="${i}" data-key="reps" value="${esc(e.reps)}" aria-label="Target reps"></div>
           <div class="field"><span class="mini-label">Rest (s)</span><input class="input" inputmode="numeric" data-ex="${i}" data-key="rest" value="${esc(e.rest)}" aria-label="Rest in seconds"></div>
         </div>
+        ${musclePicker(e.name, i)}
       </div>`).join('')}
     <datalist id="exnames">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
     <button class="btn ghost block" data-action="ex-add">+ Add exercise</button>
@@ -437,6 +562,33 @@ function viewProgress() {
     </div>`;
 }
 
+const recoveryEditing = new Set(); // exercises set up on the Recovery screen this visit
+function viewRecovery() {
+  const rec = recovery();
+  const ready = rec.filter((r) => r.pct >= 90).length;
+  const groups = ['Push', 'Pull', 'Legs', 'Core'];
+  const unknown = [...new Set(db.workouts.slice(-10).flatMap((w) => w.exercises.map((e) => e.name)))]
+    .filter((n) => { const m = musclesFor(n); return (!m.p.length && !m.s.length) || recoveryEditing.has(n); });
+  const suggestions = db.routines
+    .map((r) => ({ r, ready: routineReadiness(r, rec) }))
+    .filter((x) => x.ready)
+    .sort((a, b) => b.ready.pct - a.ready.pct);
+  return `
+    <div class="page-head"><div><div class="eyebrow">${ready} of ${rec.length} muscles ready</div><h1 class="display" style="margin-top:4px">Recovery</h1></div></div>
+    ${suggestions.length ? `<div class="card">
+      <div class="label-accent">Best to train now</div>
+      ${suggestions.slice(0, 3).map((x) => `<div class="row-item" style="padding:0;background:none">
+        <div class="grow"><div class="title">${esc(x.r.name)}</div><div class="sub">Its muscles are ${x.ready.pct}% recovered</div></div>
+        <button class="play" data-action="start" data-id="${x.r.id}" aria-label="Start ${esc(x.r.name)}">${icon.play}</button></div>`).join('')}
+    </div>` : ''}
+    ${groups.map((g) => `<div style="display:flex;flex-direction:column;gap:10px">
+      <div class="section-head"><h2>${g}</h2></div>
+      <div class="card flat rec-card">${rec.filter((r) => r.group === g).map(recoveryBar).join('')}</div></div>`).join('')}
+    ${unknown.length ? `<div class="card flat"><div class="muted" style="font-size:14px;line-height:1.5">The app couldn't tell which muscles these work, so set them here to count them:</div>
+      ${unknown.map((n, k) => `<div><div style="font-weight:600;margin-bottom:2px">${esc(n)}</div>${musclePicker(n, 'u' + k)}</div>`).join('')}</div>` : ''}
+    <div class="muted" style="font-size:13px;line-height:1.5;padding:0 4px">This is an estimate from the sets you've logged and typical recovery times (about 2–3 days for big muscles, 1–2 for small ones; more sets take longer). Sleep, food, stress and soreness matter too, so go by how you feel.</div>`;
+}
+
 function viewHistory(id) {
   const w = db.workouts.find((x) => x.id === id);
   if (!w) return `<div class="empty">Workout not found.</div><a class="btn block" href="#/today">Back</a>`;
@@ -483,6 +635,7 @@ function viewSettings() {
 }
 
 /* ---------- router ---------- */
+let lastPage = '';
 function route() {
   const parts = (location.hash || '#/today').slice(2).split('/');
   const [page, arg] = parts;
@@ -492,11 +645,14 @@ function route() {
     case 'routine': html = viewRoutineEdit(arg || 'new'); tab = 'routines'; focus = true; break;
     case 'workout': html = viewWorkout(); focus = true; break;
     case 'progress': html = viewProgress(); break;
+    case 'recovery': html = viewRecovery(); break;
     case 'history': html = viewHistory(arg); tab = 'today'; break;
     case 'settings': html = viewSettings(); tab = 'today'; break;
     default: html = viewToday(); tab = 'today';
   }
-  if (page !== 'routine') draft = null;
+  if (page !== 'routine' && page !== 'recovery') draft = null;
+  if (page !== lastPage) musclePickerOpen = '';
+  lastPage = page;
   app.innerHTML = html;
   document.body.classList.toggle('focus', focus);
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
@@ -573,7 +729,18 @@ document.addEventListener('click', (ev) => {
       break;
     case 'filter': routineFilter = t.dataset.folder; rerender(); break;
     case 'ex-add': draft.exercises.push(ex('', 3, 10, 90)); rerender(); { const ins = app.querySelectorAll('[data-key="name"]'); ins[ins.length - 1].focus(); } break;
-    case 'ex-remove': draft.exercises.splice(+t.dataset.i, 1); rerender(); break;
+    case 'ex-remove': draft.exercises.splice(+t.dataset.i, 1); musclePickerOpen = ''; rerender(); break;
+    case 'muscles-toggle': musclePickerOpen = musclePickerOpen === t.dataset.i ? '' : t.dataset.i; rerender(); break;
+    case 'muscle-cycle': {
+      const name = (t.dataset.name || '').trim(); if (!name) return;
+      const mm = musclesFor(name); const m = t.dataset.m;
+      const p = mm.p.filter((x) => x !== m), s = mm.s.filter((x) => x !== m);
+      if (mm.p.includes(m)) s.push(m); else if (!mm.s.includes(m)) p.push(m);
+      db.muscles = db.muscles || {};
+      db.muscles[name.toLowerCase()] = { p, s };
+      if (lastPage === 'recovery') recoveryEditing.add(name);
+      save(); rerender(); break;
+    }
     case 'ex-up': { const i = +t.dataset.i; if (i > 0) { const x = draft.exercises.splice(i, 1)[0]; draft.exercises.splice(i - 1, 0, x); rerender(); } break; }
     case 'save-routine': case 'save-start': {
       const d = draft; d.name = d.name.trim(); d.folder = (d.folder || '').trim();
@@ -618,6 +785,8 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.dataset.action === 'pick-exercise') { progressExercise = t.value; rerender(); }
+  // refresh the "Works" line once an exercise name is finished
+  if (t.dataset.ex !== undefined && t.dataset.key === 'name' && draft) rerender();
   if (t.dataset.action === 'import' && t.files[0]) importData(t.files[0]);
 });
 // Enter in the "add exercise" box adds it

@@ -6,6 +6,7 @@ A simple workout tracker that runs in the browser and can be saved to the iPhone
 - Log a workout set by set: weight, reps, tick it off, and a rest timer starts
 - See what you lifted last time next to every set
 - Progress charts (estimated 1-rep max), personal bests and history per exercise
+- Muscle recovery: an estimate of how recovered each muscle is, based on the sets you've logged
 - Works offline; all data stays on your phone
 - Export and import a backup file
 
@@ -14,6 +15,13 @@ A simple workout tracker that runs in the browser and can be saved to the iPhone
 1. Open the site in **Safari**.
 2. Tap **Share**, then **Add to Home Screen**.
 3. Open Lift Log from the home screen. It runs full screen, like an app.
+
+## How recovery is estimated
+
+Each exercise is matched to the muscles it works (by name, or as you set them in the routine editor).
+A finished set counts fully for its main muscles and half for helper muscles. That fatigue fades over a
+recovery time of roughly 1.5–3 days for big muscles and 1–1.5 days for small ones, longer after more sets.
+It is a rough guide, not a measurement.
 
 ## Your data
 
