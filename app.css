@@ -207,12 +207,13 @@ body.focus #workout-bar { display: none; }
 .hist div span:last-child { color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Recovery */
-.anatomy-card { align-items: stretch; }
-.anatomy { width: 100%; max-width: 380px; height: auto; align-self: center; display: block; }
+.anatomy-card { align-items: stretch; background: radial-gradient(120% 70% at 50% 45%, #202328 0%, var(--surface) 70%); }
+.anatomy { width: 100%; max-width: 420px; height: auto; align-self: center; display: block; margin-top: -4px; }
+.anatomy-labels { display: grid; grid-template-columns: 1fr 1fr; max-width: 400px; width: 100%; align-self: center; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.scale i { display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgb(255,122,69), rgba(242,201,76,.8) 60%, rgba(200,240,75,.4)); }
+.scale div { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.rec-group { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
 .anatomy .mus { cursor: pointer; transition: fill-opacity .15s; }
-.legend { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-.legend span { display: flex; align-items: center; gap: 6px; }
-.legend i { width: 10px; height: 10px; border-radius: 3px; }
 .pick-detail { background: var(--surface-2); border-radius: 12px; padding: 12px; }
 .rec-card { gap: 14px; text-decoration: none; color: var(--text); }
 .rec-row { display: flex; flex-direction: column; gap: 6px; }

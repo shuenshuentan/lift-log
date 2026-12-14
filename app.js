@@ -193,7 +193,7 @@ function recovery(now = Date.now()) {
     return r;
   });
 }
-const recoveryColor = (pct) => (pct >= 90 ? 'var(--accent)' : pct >= 60 ? '#F2C94C' : '#FF9F5A');
+const recoveryColor = (pct) => recoveryShade(pct);
 function recoveryNote(r, now = Date.now()) {
   if (r.pct >= 90) return r.last ? 'Ready · trained ' + relDay(r.last) : 'Fresh';
   const h = Math.max(1, Math.round((r.readyAt - now) / 3600000));
@@ -562,59 +562,87 @@ function viewProgress() {
     </div>`;
 }
 
-// Body diagram: [muscle, svg shape] for a front and a back view, drawn in a 160×380 box.
-// Shapes are mirrored left/right with mirror().
-const mirror = (s) => s.replace(/([MLQ]|\s)(-?[\d.]+) (-?[\d.]+)/g, (m, c, x, y) => `${c}${160 - +x} ${y}`);
-const ell = (cx, cy, rx, ry, rot = 0) => ({ e: [cx, cy, rx, ry, rot] });
+// Body diagram, drawn in a 200×430 box per view. Left-side shapes are mirrored with mirror().
+const mirror = (d) => d.replace(/([MLQZ]?)\s*(-?[\d.]+) (-?[\d.]+)/g, (m, c, x, y) => `${c ? c : ' '}${200 - +x} ${y}`);
+const both = (muscle, d) => [[muscle, d], [muscle, mirror(d)]];
 const BODY_FRONT = [
-  ['Shoulders', ell(44, 76, 14, 13)], ['Shoulders', ell(116, 76, 14, 13)],
-  ['Chest', { d: 'M78 64 L57 66 Q47 80 52 97 Q66 105 78 100 Z' }], ['Chest', { d: mirror('M78 64 L57 66 Q47 80 52 97 Q66 105 78 100 Z') }],
-  ['Biceps', ell(38, 108, 9, 20, 8)], ['Biceps', ell(122, 108, 9, 20, -8)],
-  ['Forearms', ell(31, 152, 8, 22, 10)], ['Forearms', ell(129, 152, 8, 22, -10)],
-  ['Abs', { d: 'M62 106 L98 106 L96 168 Q80 176 64 168 Z' }],
-  ['Quads', ell(66, 236, 15, 42, 4)], ['Quads', ell(94, 236, 15, 42, -4)],
-  ['Calves', ell(64, 318, 10, 32, 2)], ['Calves', ell(96, 318, 10, 32, -2)]
+  ...both('Upper back', 'M89 60 Q80 67 68 71 Q78 75 86 73 Q90 69 91 64 Z'),
+  ...both('Shoulders', 'M68 72 Q50 69 41 82 Q36 98 44 118 Q50 104 56 94 Q62 84 69 80 Z'),
+  ...both('Chest', 'M98 77 L72 79 Q59 85 57 96 Q61 112 75 116 Q90 119 98 112 Z'),
+  ...both('Biceps', 'M51 106 Q43 118 42 136 Q43 151 46 158 Q54 150 56 134 Q57 117 51 106 Z'),
+  ...both('Forearms', 'M41 166 Q31 176 29 196 Q28 213 31 227 Q38 212 42 196 Q46 178 41 166 Z'),
+  ...both('Forearms', 'M45 169 Q49 183 46 200 Q42 216 36 229 Q35 214 39 198 Q42 183 45 169 Z'),
+  ...both('Abs', 'M88 122 Q86 122 86 125 L86 136 Q86 138 88 138 L97 138 Q99 138 99 136 L99 124 Q99 121 96 121 Z'),
+  ...both('Abs', 'M88 141 Q86 141 86 143 L86 155 Q86 157 88 157 L97 157 Q99 157 99 155 L99 143 Q99 141 97 141 Z'),
+  ...both('Abs', 'M88 160 Q86 160 86 162 L86 174 Q86 176 88 176 L97 176 Q99 176 99 174 L99 162 Q99 160 97 160 Z'),
+  ...both('Abs', 'M86 179 L99 179 L99 206 Q91 201 87 192 Z'),
+  ...both('Abs', 'M76 120 Q69 134 70 152 Q72 172 81 192 L84 190 L83 122 Z'),
+  ...both('Quads', 'M65 214 Q58 240 60 268 Q62 287 70 298 Q73 270 73 244 Q73 225 65 214 Z'),
+  ...both('Quads', 'M77 209 Q72 238 74 266 Q76 285 80 292 Q87 276 87 250 Q87 224 77 209 Z'),
+  ...both('Quads', 'M91 250 Q97 266 95 284 Q89 297 82 297 Q87 277 91 250 Z'),
+  ...both('Calves', 'M88 312 Q95 330 92 352 Q89 361 85 353 Q84 330 88 312 Z'),
+  ...both('Calves', 'M68 312 Q63 330 66 352 L70 356 Q72 332 68 312 Z')
 ];
 const BODY_BACK = [
-  ['Upper back', { d: 'M80 50 L60 66 L67 100 L80 110 L93 100 L100 66 Z' }],
-  ['Lower back', { d: 'M69 128 L80 135 L91 128 L93 168 L67 168 Z' }],
-  ['Rear delts', ell(44, 76, 14, 13)], ['Rear delts', ell(116, 76, 14, 13)],
-  ['Lats', { d: 'M58 82 Q46 104 56 132 L68 146 L70 124 L64 104 Z' }], ['Lats', { d: mirror('M58 82 Q46 104 56 132 L68 146 L70 124 L64 104 Z') }],
-  ['Triceps', ell(38, 108, 9, 20, 8)], ['Triceps', ell(122, 108, 9, 20, -8)],
-  ['Forearms', ell(31, 152, 8, 22, 10)], ['Forearms', ell(129, 152, 8, 22, -10)],
-  ['Glutes', ell(69, 188, 14, 16)], ['Glutes', ell(91, 188, 14, 16)],
-  ['Hamstrings', ell(66, 244, 14, 36, 4)], ['Hamstrings', ell(94, 244, 14, 36, -4)],
-  ['Calves', ell(64, 312, 11, 30, 2)], ['Calves', ell(96, 312, 11, 30, -2)]
+  ['Upper back', 'M100 50 Q92 60 80 67 Q68 71 62 76 Q78 82 88 100 L100 128 L112 100 Q122 82 138 76 Q132 71 120 67 Q108 60 100 50 Z'],
+  ...both('Rear delts', 'M64 76 Q48 72 41 84 Q37 100 44 118 Q52 102 58 94 Q64 86 64 76 Z'),
+  ...both('Upper back', 'M67 84 Q60 94 62 107 Q72 112 84 103 Q78 92 67 84 Z'),
+  ...both('Lats', 'M60 108 Q54 130 60 152 Q70 172 86 186 L90 160 Q88 138 88 116 Q82 110 76 112 Q66 113 60 108 Z'),
+  ...both('Lower back', 'M93 132 Q99 150 99 200 L92 202 Q90 176 91 150 Z'),
+  ...both('Triceps', 'M49 96 Q38 110 38 132 Q40 152 44 160 Q50 146 56 130 Q58 110 49 96 Z'),
+  ...both('Forearms', 'M41 166 Q31 176 29 196 Q28 213 31 227 Q38 212 42 196 Q46 178 41 166 Z'),
+  ...both('Forearms', 'M45 169 Q49 183 46 200 Q42 216 36 229 Q35 214 39 198 Q42 183 45 169 Z'),
+  ...both('Glutes', 'M70 197 Q61 209 64 227 Q72 241 88 239 Q98 237 99 223 L99 201 Q86 192 70 197 Z'),
+  ...both('Hamstrings', 'M64 242 Q60 264 64 287 Q68 298 74 301 Q77 275 75 251 Z'),
+  ...both('Hamstrings', 'M80 243 Q78 270 82 297 Q90 291 94 273 Q96 255 94 242 Z'),
+  ...both('Calves', 'M67 305 Q60 323 64 345 Q70 353 75 347 Q77 325 73 307 Z'),
+  ...both('Calves', 'M80 307 Q78 327 82 347 Q88 351 92 341 Q94 321 88 305 Z')
 ];
-// Neutral silhouette pieces (head, neck, hands, hips, knees, feet)
-const BODY_BASE = `<g stroke="#2A2D33" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M44 78 L37 128 L29 182" stroke-width="20"/><path d="M116 78 L123 128 L131 182" stroke-width="20"/>
-    <path d="M66 196 L65 280 L62 352" stroke-width="24"/><path d="M94 196 L95 280 L98 352" stroke-width="24"/></g>
-  <circle cx="80" cy="30" r="18"/><rect x="71" y="44" width="18" height="18" rx="5"/>
-  <path d="M54 62 Q80 54 106 62 L110 98 L104 170 L108 204 L52 204 L56 170 L50 98 Z"/>
-  <circle cx="28" cy="186" r="8"/><circle cx="132" cy="186" r="8"/>
-  <ellipse cx="61" cy="360" rx="11" ry="6"/><ellipse cx="99" cy="360" rx="11" ry="6"/>`;
+// The body outline: limbs are round-capped lines, drawn once wide in the outline colour and
+// again narrower in the body colour, so the pieces merge into one clean silhouette.
+const BODY_LIMBS = [[[50, 86], [40, 160], 24], [[40, 160], [31, 232], 19], [[80, 205], [78, 300], 38], [[78, 300], [76, 392], 26]];
+const BODY_SHAPES = '<ellipse cx="100" cy="32" rx="19" ry="23"/><rect x="89" y="48" width="22" height="24" rx="6"/>' +
+  '<path d="M58 72 Q100 62 142 72 Q156 80 150 120 L140 170 Q138 190 141 207 L59 207 Q62 190 60 170 L50 120 Q44 80 58 72 Z"/>' +
+  '<ellipse cx="29" cy="250" rx="9" ry="15"/><ellipse cx="171" cy="250" rx="9" ry="15"/>' +
+  '<ellipse cx="74" cy="410" rx="13" ry="8"/><ellipse cx="126" cy="410" rx="13" ry="8"/>';
+function bodySilhouette(fill, stroke) {
+  const lines = (extra, color) => BODY_LIMBS.flatMap(([a, b, w]) => [[a, b], [[200 - a[0], a[1]], [200 - b[0], b[1]]]].map(([p, q]) =>
+    `<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${color}" stroke-width="${w + extra}" stroke-linecap="round"/>`)).join('');
+  return `<g fill="${stroke}" stroke="${stroke}" stroke-width="3">${BODY_SHAPES}</g>${lines(3, stroke)}` +
+    `<g fill="${fill}">${BODY_SHAPES}</g>${lines(0, fill)}`;
+}
+// Smooth colour scale: orange (fatigued) → yellow → lime (recovered); lightness rises with it.
+const RECOVERY_STOPS = [[0, [255, 122, 69]], [60, [242, 201, 76]], [100, [200, 240, 75]]];
+function recoveryShade(pct) {
+  for (let i = 1; i < RECOVERY_STOPS.length; i++) {
+    const [p1, c1] = RECOVERY_STOPS[i - 1], [p2, c2] = RECOVERY_STOPS[i];
+    if (pct <= p2) { const t = (pct - p1) / (p2 - p1); return `rgb(${c1.map((v, k) => Math.round(v + (c2[k] - v) * t)).join(',')})`; }
+  }
+  return 'rgb(200,240,75)';
+}
 let selectedMuscle = null;
+let recoveryMode = 'body';
 function anatomySvg(rec) {
   const by = Object.fromEntries(rec.map((r) => [r.name, r]));
-  const shape = ([m, s]) => {
+  const shape = ([m, d]) => {
     const r = by[m]; const sel = selectedMuscle === m;
-    const attrs = `fill="${recoveryColor(r.pct)}" fill-opacity="${sel ? 1 : 0.85}" stroke="${sel ? '#F2F3F5' : '#0F1012'}" stroke-width="${sel ? 2.5 : 1.5}" data-action="muscle-pick" data-m="${esc(m)}" class="mus"`;
-    const label = `<title>${esc(m)} ${r.pct}%</title>`;
-    if (s.e) { const [cx, cy, rx, ry, rot] = s.e; return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${cx} ${cy})" ${attrs}>${label}</ellipse>`; }
-    return `<path d="${s.d}" ${attrs}>${label}</path>`;
+    // tired muscles glow; recovered ones fade back into the body so the eye goes to what's still recovering
+    const op = sel ? 1 : (1 - 0.62 * Math.pow(r.pct / 100, 1.6)).toFixed(2);
+    return `<path d="${d}" fill="${recoveryShade(r.pct)}" fill-opacity="${op}" stroke="${sel ? '#FFFFFF' : '#1E2024'}" stroke-width="${sel ? 2 : 1.6}" stroke-linejoin="round" data-action="muscle-pick" data-m="${esc(m)}" class="mus"><title>${esc(m)} ${r.pct}%</title></path>`;
   };
-  const figure = (parts, x, title) => `<g transform="translate(${x} 0)">
-      <g fill="#2A2D33">${BODY_BASE}</g>${parts.map(shape).join('')}
-      <text x="80" y="378" text-anchor="middle" fill="#9BA1AA" font-size="11" font-weight="600" letter-spacing="1">${title}</text></g>`;
-  return `<svg class="anatomy" viewBox="0 0 340 384" role="img" aria-label="Body diagram coloured by how recovered each muscle is. The bars below list the same figures.">
-    ${figure(BODY_FRONT, 0, 'FRONT')}${figure(BODY_BACK, 180, 'BACK')}</svg>`;
+  // draw the selected muscle last so its outline sits on top
+  const order = (parts) => [...parts.filter((p) => p[0] !== selectedMuscle), ...parts.filter((p) => p[0] === selectedMuscle)];
+  const figure = (parts, x) => `<g transform="translate(${x} 0)">${bodySilhouette('#24272C', '#3E434B')}${order(parts).map(shape).join('')}</g>`;
+  return `<svg class="anatomy" viewBox="0 0 420 426" role="img" aria-label="Front and back body diagram coloured by how recovered each muscle is">
+    ${figure(BODY_FRONT, 0)}${figure(BODY_BACK, 220)}</svg>`;
 }
 
 const recoveryEditing = new Set(); // exercises set up on the Recovery screen this visit
 function viewRecovery() {
   const rec = recovery();
   const ready = rec.filter((r) => r.pct >= 90).length;
+  const lastW = db.workouts[db.workouts.length - 1];
+  const daysAgo = (t) => { const d = Math.round((startOfDay(Date.now()) - startOfDay(t)) / DAY); return d === 0 ? 'Today' : d + (d === 1 ? ' day' : ' days'); };
   const groups = ['Push', 'Pull', 'Legs', 'Core'];
   const unknown = [...new Set(db.workouts.slice(-10).flatMap((w) => w.exercises.map((e) => e.name)))]
     .filter((n) => { const m = musclesFor(n); return (!m.p.length && !m.s.length) || recoveryEditing.has(n); });
@@ -623,13 +651,25 @@ function viewRecovery() {
     .filter((x) => x.ready)
     .sort((a, b) => b.ready.pct - a.ready.pct);
   return `
-    <div class="page-head"><div><div class="eyebrow">${ready} of ${rec.length} muscles ready</div><h1 class="display" style="margin-top:4px">Recovery</h1></div></div>
+    <div class="page-head"><h1 class="display">Recovery</h1></div>
+    <div class="stats">
+      <div class="stat"><b>${lastW ? daysAgo(lastW.end || lastW.start) : '–'}</b><span>last workout</span></div>
+      <div class="stat"><b>${ready}</b><span>fresh muscles</span></div>
+      <div class="stat"><b>${rec.length - ready}</b><span>recovering</span></div>
+    </div>
     <div class="card anatomy-card">
-      ${anatomySvg(rec)}
-      <div class="legend"><span><i style="background:#FF9F5A"></i>Under 60%</span><span><i style="background:#F2C94C"></i>60–89%</span><span><i style="background:var(--accent)"></i>Ready</span></div>
-      ${selectedMuscle && rec.find((r) => r.name === selectedMuscle)
-        ? `<div class="pick-detail">${recoveryBar(rec.find((r) => r.name === selectedMuscle))}</div>`
-        : '<div class="muted" style="font-size:13px;text-align:center">Tap a muscle for details</div>'}
+      <div class="seg" role="tablist">
+        <button class="${recoveryMode === 'body' ? 'on' : ''}" data-action="rec-mode" data-v="body" role="tab" aria-selected="${recoveryMode === 'body'}">Body</button>
+        <button class="${recoveryMode === 'list' ? 'on' : ''}" data-action="rec-mode" data-v="list" role="tab" aria-selected="${recoveryMode === 'list'}">List</button>
+      </div>
+      ${recoveryMode === 'body' ? `
+        <div class="anatomy-labels"><span>Front</span><span>Back</span></div>
+        ${anatomySvg(rec)}
+        <div class="scale"><i></i><div><span>Fatigued</span><span>Recovered</span></div></div>
+        ${selectedMuscle && rec.find((r) => r.name === selectedMuscle)
+          ? `<div class="pick-detail">${recoveryBar(rec.find((r) => r.name === selectedMuscle))}</div>`
+          : '<div class="muted" style="font-size:13px;text-align:center">Tap a muscle for details</div>'}`
+      : groups.map((g) => `<div class="rec-group"><div class="mini-label">${g}</div>${rec.filter((r) => r.group === g).map(recoveryBar).join('')}</div>`).join('')}
     </div>
     ${suggestions.length ? `<div class="card">
       <div class="label-accent">Best to train now</div>
@@ -637,9 +677,6 @@ function viewRecovery() {
         <div class="grow"><div class="title">${esc(x.r.name)}</div><div class="sub">Its muscles are ${x.ready.pct}% recovered</div></div>
         <button class="play" data-action="start" data-id="${x.r.id}" aria-label="Start ${esc(x.r.name)}">${icon.play}</button></div>`).join('')}
     </div>` : ''}
-    ${groups.map((g) => `<div style="display:flex;flex-direction:column;gap:10px">
-      <div class="section-head"><h2>${g}</h2></div>
-      <div class="card flat rec-card">${rec.filter((r) => r.group === g).map(recoveryBar).join('')}</div></div>`).join('')}
     ${unknown.length ? `<div class="card flat"><div class="muted" style="font-size:14px;line-height:1.5">The app couldn't tell which muscles these work, so set them here to count them:</div>
       ${unknown.map((n, k) => `<div><div style="font-weight:600;margin-bottom:2px">${esc(n)}</div>${musclePicker(n, 'u' + k)}</div>`).join('')}</div>` : ''}
     <div class="muted" style="font-size:13px;line-height:1.5;padding:0 4px">This is an estimate from the sets you've logged and typical recovery times (about 2–3 days for big muscles, 1–2 for small ones; more sets take longer). Sleep, food, stress and soreness matter too, so go by how you feel.</div>`;
@@ -786,6 +823,7 @@ document.addEventListener('click', (ev) => {
     case 'filter': routineFilter = t.dataset.folder; rerender(); break;
     case 'ex-add': draft.exercises.push(ex('', 3, 10, 90)); rerender(); { const ins = app.querySelectorAll('[data-key="name"]'); ins[ins.length - 1].focus(); } break;
     case 'ex-remove': draft.exercises.splice(+t.dataset.i, 1); musclePickerOpen = ''; rerender(); break;
+    case 'rec-mode': recoveryMode = t.dataset.v; rerender(); break;
     case 'muscle-pick': selectedMuscle = selectedMuscle === t.dataset.m ? null : t.dataset.m; rerender(); break;
     case 'muscles-toggle': musclePickerOpen = musclePickerOpen === t.dataset.i ? '' : t.dataset.i; rerender(); break;
     case 'muscle-cycle': {
