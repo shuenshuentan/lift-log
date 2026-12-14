@@ -20,8 +20,9 @@
 </head>
 <body>
   <main id="app" aria-live="polite"></main>
-  <div id="workout-bar"></div>
   <nav id="tabs" aria-label="Main">
+    <div id="tab-now"></div>
+    <div class="tab-links">
     <a href="#/today" data-tab="today">
       <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
       Today
@@ -38,6 +39,7 @@
       <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>
       Progress
     </a>
+    </div>
   </nav>
   <div id="toast" role="status"></div>
   <script src="app.js"></script>

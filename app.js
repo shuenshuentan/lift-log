@@ -276,6 +276,16 @@ function finishWorkout() {
 }
 
 /* ---------- views ---------- */
+// Ring showing how recovered a routine's muscles are; taps through to Recovery
+function readinessRing(pct) {
+  const r = 40, c = 2 * Math.PI * r, col = recoveryColor(pct);
+  return `<a class="ready-ring" href="#/recovery" aria-label="Muscles ${pct}% recovered. See recovery">
+    <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
+      <circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="8"/>
+      <circle cx="52" cy="52" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 52 52)" style="filter: drop-shadow(0 0 6px ${col})"/>
+    </svg>
+    <span class="ready-num">${pct}<small>%</small></span><span class="ready-lab">recovered</span></a>`;
+}
 function greeting() {
   const h = new Date().getHours();
   return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -328,9 +338,10 @@ function viewToday() {
         <div class="hero-text">
           <div class="label-accent">Suggested today</div>
           <div class="hero-title">${esc(next.name)}</div>
-          <div class="muted hero-meta">${next.exercises.length} exercises · ${lastDone(next.id)}${ready ? `<br>Muscles <b style="color:${recoveryColor(ready.pct)}">${ready.pct}% recovered</b>` : ''}</div>
+          <div class="muted hero-meta">${next.exercises.length} exercises · ${lastDone(next.id)}</div>
+          ${ready && ready.sore.length ? `<div class="hero-sore"><span class="dot" style="background:${recoveryColor(rec.find((r) => r.name === ready.sore[0]).pct)}"></span>${esc(ready.sore.join(', '))} still recovering</div>` : ''}
         </div>
-        <a class="hero-body" href="#/recovery" aria-label="See muscle recovery">${anatomySvg(rec, { mini: true })}</a>
+        ${ready ? readinessRing(ready.pct) : ''}
       </div>
       <button class="btn primary block" data-action="start" data-id="${next.id}">${icon.play} Start workout</button>
       <button class="link-btn" data-action="start-empty" style="align-self:center">or start an empty workout</button></div>`;
@@ -358,14 +369,15 @@ function viewToday() {
     </div>
     <div class="week" aria-label="Workouts this week, Monday to Sunday">${days.join('')}</div>
     ${hero}
+    <div class="section-head" style="margin-bottom:-12px"><h2>This week</h2></div>
     <div class="big-stats">
-      <div><b>${recentWeek.length}</b><span>workouts this week</span></div>
+      <div><b>${recentWeek.length}</b><span>workouts</span></div>
       <div><b>${vol >= 10000 ? fmt(Math.round(vol / 100) / 10) + 't' : fmt(Math.round(vol))}</b><span>${vol >= 10000 ? 'lifted' : unit() + ' lifted'}</span></div>
       <div><b>${prs}</b><span>new bests</span></div>
     </div>
     ${tired.length ? `<section>
       <div class="section-head"><h2>Still recovering</h2><a href="#/recovery">Body</a></div>
-      <a class="card rec-card" href="#/recovery">${tired.slice(0, 3).map(recoveryBar).join('')}</a></section>` : ''}
+      <a class="rec-list" href="#/recovery">${tired.slice(0, 3).map(recoveryBar).join('')}</a></section>` : ''}
     <section>
       <div class="section-head"><h2>Recent</h2>${db.workouts.length ? '<a href="#/progress">Progress</a>' : ''}</div>
       ${recent ? `<div class="lines">${recent}</div>` : '<div class="empty">Finished workouts will show up here.</div>'}
@@ -381,18 +393,18 @@ function viewRoutines() {
   return `
     <div class="page-head">
       <h1 class="display">Routines</h1>
-      <a class="icon-btn accent" href="#/routine/new" aria-label="New routine">${icon.plus}</a>
+      <a class="icon-btn" href="#/routine/new" aria-label="New routine">${icon.plus}</a>
     </div>
     ${folders.length > 2 ? `<div class="chips">${folders.map((f) => `<button class="chip ${f === routineFilter ? 'on' : ''}" data-action="filter" data-folder="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
-    ${list.map((r) => `
-      <div class="card routine-card">
-        <div class="top">
-          <div style="min-width:0"><a class="name" href="#/routine/${r.id}">${esc(r.name)}</a>
-          <div class="muted" style="font-size:13px;margin-top:3px">${r.exercises.length} exercises · ${r.exercises.reduce((t, e) => t + (+e.sets || 0), 0)} sets · ${lastDone(r.id)}</div></div>
-          <button class="play" data-action="start" data-id="${r.id}" aria-label="Start ${esc(r.name)}">${icon.play}</button>
-        </div>
-        <a href="#/routine/${r.id}" class="list" style="text-decoration:none">${r.exercises.map((e) => esc(e.name)).join(', ') || 'No exercises yet'}</a>
-      </div>`).join('') || '<div class="empty">No routines yet. Tap + to build one.</div>'}
+    ${list.length ? `<div class="lines">${list.map((r) => `
+      <div class="line-item routine-row">
+        <a class="grow" href="#/routine/${r.id}" style="text-decoration:none;color:inherit">
+          <div class="name">${esc(r.name)}</div>
+          <div class="sub">${r.exercises.length} exercises · ${r.exercises.reduce((t, e) => t + (+e.sets || 0), 0)} sets · ${lastDone(r.id)}</div>
+          <div class="list">${r.exercises.map((e) => esc(e.name)).join(', ') || 'No exercises yet'}</div>
+        </a>
+        <button class="play" data-action="start" data-id="${r.id}" aria-label="Start ${esc(r.name)}">${icon.play}</button>
+      </div>`).join('')}</div>` : '<div class="empty">No routines yet. Tap + to build one.</div>'}
     <a class="btn ghost block" href="#/routine/new">+ Build a new routine</a>`;
 }
 
@@ -458,7 +470,7 @@ function viewWorkout() {
       <div class="wk-bar">
         <a class="icon-btn plain" href="#/today" aria-label="Minimise workout">${icon.down}</a>
         <div class="mid"><h1>${esc(a.name)}</h1><div class="meta num"><span data-clock>${clock(Date.now() - a.start)}</span> · ${done} of ${total} sets</div></div>
-        <button class="btn primary small" data-action="finish">Finish</button>
+        <button class="btn small finish" data-action="finish">Finish</button>
       </div>
       <div class="wk-progress" role="progressbar" aria-label="Sets completed" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${total ? (done / total) * 100 : 0}%"></i></div>
     </header>
@@ -573,7 +585,7 @@ function viewProgress() {
       ${pts.length > 1 ? `<polygon points="${pts[0].split(',')[0]},${H} ${pts.join(' ')} ${lastPt[0]},${H}" fill="url(#area)"/><polyline points="${pts.join(' ')}" fill="none" stroke="#F4F5F7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` : ''}
       <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="5" fill="#F4F5F7"/>
     </svg>
-    <div class="axis"><span>${dateShort(t0)}</span><span>${fmt(Math.round(lo))}–${fmt(Math.round(hi))} ${unit()}</span><span>${dateShort(t1)}</span></div>`;
+    <div class="axis"><span>${dateShort(t0)}</span><span>${dateShort(t1)}</span></div>`;
   }
 
   const heaviest = all.reduce((m, s) => (s.heavy > m.heavy ? s : m), all[0]);
@@ -587,21 +599,21 @@ function viewProgress() {
     <select class="input select" data-action="pick-exercise" aria-label="Exercise">
       ${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}
     </select>
-    <div class="card chart-card" style="border:0">
+    <div class="card chart-card">
       <div style="display:flex;justify-content:space-between;align-items:flex-end">
-        <div><div class="muted" style="font-size:13px">Estimated 1-rep max</div>
+        <div><div class="muted" style="font-size:13px">Estimated 1-rep max${sessions.length ? ` · ${sessions.length} session${sessions.length > 1 ? 's' : ''}` : ''}</div>
         <div class="display" style="font-size:32px;font-weight:700;margin-top:2px">${fmt(Math.round(latest.best * 2) / 2)} ${unit()}</div></div>
-        ${sessions.length > 1 && Math.abs(delta) >= 0.5 ? `<span class="badge" ${delta < 0 ? 'style="background:var(--surface-2);color:var(--text)"' : ''}>${delta > 0 ? '+' : '−'}${fmt(Math.round(Math.abs(delta) * 2) / 2)} ${unit()}</span>` : ''}
+        ${sessions.length > 1 && Math.abs(delta) >= 0.5 ? `<span class="badge">${delta > 0 ? '+' : '−'}${fmt(Math.round(Math.abs(delta) * 2) / 2)} ${unit()}</span>` : ''}
       </div>
       ${chart}
       <div class="seg">${ranges.map(([d, l]) => `<button class="${d === progressRange ? 'on' : ''}" data-action="range" data-d="${d}">${l}</button>`).join('')}</div>
     </div>
     <div style="display:flex;flex-direction:column;gap:10px">
       <div class="section-head"><h2>Personal bests</h2></div>
-      <div class="stats">
-        <div class="stat"><span style="margin:0 0 4px">Heaviest</span><b>${fmt(num(heavySet.kg))} ${unit()}</b><span>× ${fmt(num(heavySet.reps))} · ${dateShort(heaviest.date)}</span></div>
-        <div class="stat"><span style="margin:0 0 4px">Best set</span><b>${fmt(num(bestEst.bestSet.kg))} × ${fmt(num(bestEst.bestSet.reps))}</b><span>${dateShort(bestEst.date)}</span></div>
-        <div class="stat"><span style="margin:0 0 4px">Session vol.</span><b>${fmt(Math.round(bestVol.vol))}</b><span>${unit()} · ${dateShort(bestVol.date)}</span></div>
+      <div class="big-stats">
+        <div><b>${fmt(num(heavySet.kg))}<small> ${unit()}</small></b><span>heaviest · ${dateShort(heaviest.date)}</span></div>
+        <div><b>${fmt(num(bestEst.bestSet.kg))}<small>×${fmt(num(bestEst.bestSet.reps))}</small></b><span>best set · ${dateShort(bestEst.date)}</span></div>
+        <div><b>${fmt(Math.round(bestVol.vol))}</b><span>${unit()} best session</span></div>
       </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px">
@@ -668,7 +680,7 @@ function viewRecovery() {
   return `
     <div class="page-head"><div><div class="eyebrow">${ready} of ${rec.length} muscles ready</div><h1 class="display">Recovery</h1></div></div>
     <div class="big-stats">
-      <div><b>${lastW ? daysAgo(lastW.end || lastW.start) : '–'}</b><span>since last workout</span></div>
+      <div><b>${lastW ? daysAgo(lastW.end || lastW.start) : '–'}</b><span>since training</span></div>
       <div><b>${ready}</b><span>fresh</span></div>
       <div><b>${rec.length - ready}</b><span>recovering</span></div>
     </div>
@@ -688,7 +700,7 @@ function viewRecovery() {
     </div>
     ${recoveryMode === 'body' && rec.some((r) => r.pct < 90) ? `<section>
       <div class="section-head"><h2>Still recovering</h2></div>
-      <div class="card rec-card">${rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct).map(recoveryBar).join('')}</div></section>` : ''}
+      <div class="rec-list">${rec.filter((r) => r.pct < 90).sort((a, b) => a.pct - b.pct).map(recoveryBar).join('')}</div></section>` : ''}
     ${suggestions.length ? `<section>
       <div class="section-head"><h2>Best to train now</h2></div>
       <div class="lines">${suggestions.slice(0, 3).map((x) => `<div class="line-item">
@@ -707,10 +719,10 @@ function viewHistory(id) {
       <a class="icon-btn" href="#/today" aria-label="Back">${icon.back}</a>
       <div style="flex:1;min-width:0"><div class="eyebrow">${dateLong(w.end || w.start)}</div><h1 class="display" style="font-size:24px">${esc(w.name)}</h1></div>
     </div>
-    <div class="stats">
-      <div class="stat"><b>${minutes((w.end || w.start) - w.start)}</b><span>duration</span></div>
-      <div class="stat"><b>${fmt(Math.round(volume(w)))}</b><span>${unit()} volume</span></div>
-      <div class="stat"><b>${w.prs || 0}</b><span>personal bests</span></div>
+    <div class="big-stats">
+      <div><b>${minutes((w.end || w.start) - w.start)}</b><span>duration</span></div>
+      <div><b>${fmt(Math.round(volume(w)))}</b><span>${unit()} volume</span></div>
+      <div><b>${w.prs || 0}</b><span>personal bests</span></div>
     </div>
     ${w.exercises.map((e) => `<div style="display:flex;flex-direction:column;gap:8px">
       <div class="section-head"><h2 style="color:var(--text);font-size:15px">${esc(e.name)}</h2></div>
@@ -769,11 +781,13 @@ function route() {
   renderWorkoutBar();
 }
 function renderWorkoutBar() {
-  const bar = document.getElementById('workout-bar');
-  if (db.active && !document.body.classList.contains('focus')) {
-    bar.innerHTML = `<a href="#/workout">${icon.dumbbell}<span>${esc(db.active.name)}</span><span data-clock>${clock(Date.now() - db.active.start)}</span></a>`;
-    app.style.paddingBottom = '';
-  } else bar.innerHTML = '';
+  const bar = document.getElementById('tab-now');
+  const show = db.active && !document.body.classList.contains('focus');
+  document.body.classList.toggle('has-now', !!show);
+  if (!show) { bar.innerHTML = ''; return; }
+  const a = db.active;
+  const total = a.exercises.reduce((t, e) => t + e.sets.length, 0);
+  bar.innerHTML = `<a href="#/workout"><span class="now-dot"></span><span class="now-name">${esc(a.name)}</span><span class="now-meta num"><span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length}/${total}</span>${icon.chev}</a>`;
 }
 // Re-render the current view, keeping scroll position
 function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }
