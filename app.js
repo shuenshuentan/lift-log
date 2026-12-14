@@ -804,7 +804,7 @@ function route() {
   if (page !== lastPage) { musclePickerOpen = ''; if (page !== 'recovery') selectedMuscle = null; }
   lastPage = page;
   app.innerHTML = html;
-  document.querySelectorAll('[data-tab]').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
+  document.querySelectorAll('[data-tab]').forEach((a) => { const on = a.dataset.tab === tab; a.classList.toggle('active', on); a.setAttribute('aria-selected', on); });
   renderCaption();
 }
 function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }

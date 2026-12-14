@@ -43,7 +43,7 @@ section { display: flex; flex-direction: column; gap: 6px; }
 
 #app {
   max-width: 560px; margin: 0 auto;
-  padding: calc(var(--safe-top) + 22px) 20px calc(var(--safe-bottom) + 150px);
+  padding: calc(var(--safe-top) + 22px) 20px calc(var(--safe-bottom) + 154px);
   display: flex; flex-direction: column; gap: 22px;
   animation: settle .35s ease;
 }
@@ -217,12 +217,17 @@ section { display: flex; flex-direction: column; gap: 6px; }
   position: relative; flex: none; display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border-radius: 15px;
   background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap;
 }
-.bar-nav { display: flex; align-items: stretch; min-height: 46px; }
-.bar-nav .mono { width: 46px; flex: none; display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--line); color: var(--ink); }
-.bar-nav .mono path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
-.bar-nav .links { flex: 1; display: flex; align-items: center; flex-wrap: wrap; padding: 0 12px; color: var(--muted); white-space: pre; }
-.bar-nav .links a { color: var(--muted); text-decoration: none; padding: 12px 0; }
-.bar-nav .links a.active { color: var(--ink); text-transform: uppercase; font-weight: 500; }
+.bar-nav { display: flex; align-items: stretch; min-height: 50px; }
+.bar-nav .mono { width: 50px; flex: none; display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--line); color: var(--ink); }
+.bar-nav .mono path { fill: none; stroke: currentColor; }
+.tabs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tabs a {
+  display: flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 4px;
+  color: var(--muted); text-decoration: none; font-size: 14px; letter-spacing: -0.01em;
+  border-right: 1px solid var(--line); transition: background .2s ease, color .2s ease;
+}
+.tabs a:last-child { border-right: 0; }
+.tabs a.active { background: var(--ink); color: var(--bg); font-weight: 500; }
 
 #toast {
   position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 124px); transform: translate(-50%, 16px); opacity: 0;
