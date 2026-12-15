@@ -60,6 +60,7 @@ section { display: flex; flex-direction: column; gap: 6px; }
 .label { font-size: 13px; color: var(--muted); padding-bottom: 4px; }
 .note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .note.center { text-align: center; }
+.note.ink-note { color: var(--ink); margin-top: -10px; }
 .empty { color: var(--muted); }
 .hand { font-family: var(--hand); font-size: 21px; line-height: 0.8; color: var(--ink); letter-spacing: 0; }
 
@@ -136,6 +137,9 @@ section { display: flex; flex-direction: column; gap: 6px; }
 .ex-nums { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-left: 28px; font-size: 15px; color: var(--muted); }
 .ex-nums label { display: inline-flex; align-items: baseline; gap: 6px; }
 .ex-nums .line-input { width: 44px; text-align: center; font-size: 17px; color: var(--ink); padding: 4px 0; }
+.ex-nums .line-input.reps { width: 92px; }
+.ex-flags { padding-left: 28px; }
+.big-num.long { font-size: 56px; letter-spacing: -0.05em; }
 .muscle-line { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 40px; padding-left: 28px; text-align: left; font-size: 15px; }
 .muscle-line .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .mchips { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 28px; }

@@ -229,24 +229,40 @@ function startWorkout(routineId) {
   const r = db.routines.find((x) => x.id === routineId);
   db.active = {
     id: uid(), routineId: r ? r.id : null, name: r ? r.name : 'Quick workout', start: Date.now(), restEnd: null, restTotal: 0,
-    exercises: r ? r.exercises.map((e) => newWorkoutExercise(e.name, e.sets, e.reps, e.rest)) : []
+    note: r && r.note ? r.note : '', roundRest: r && r.roundRest ? r.roundRest : 90,
+    exercises: r ? r.exercises.map((e) => newWorkoutExercise(e.name, e.sets, e.reps, e.rest, { bw: e.bw, circuit: e.circuit })) : []
   };
   save();
   location.hash = '#/workout';
 }
-function newWorkoutExercise(name, setCount = 3, targetReps = '', rest = 90) {
+// Reps can be a number or text the plan gave: "10–12", "8 each", "30–45 sec"
+const repsText = (v) => String(v ?? '').trim();
+const kgText = (v) => (num(v) == null ? '' : fmt(num(v)));
+function newWorkoutExercise(name, setCount = 3, targetReps = '', rest = 90, opts = {}) {
   const prev = lastPerformance(name);
   const sets = [];
   for (let i = 0; i < Math.max(1, setCount); i++) {
     const p = prev[i] || prev[prev.length - 1];
     sets.push({
-      prev: p ? `${fmt(num(p.kg))} × ${fmt(num(p.reps))}` : '',
-      kgHint: p ? fmt(num(p.kg)) : '',
-      repsHint: p ? fmt(num(p.reps)) : (targetReps ? String(targetReps) : ''),
+      prev: p ? `${kgText(p.kg) ? kgText(p.kg) + ' × ' : ''}${repsText(p.reps)}` : '',
+      kgHint: p ? kgText(p.kg) : '',
+      repsHint: repsText(targetReps) || (p ? repsText(p.reps) : ''),
       kg: '', reps: '', done: false
     });
   }
-  return { name, rest: rest || 90, sets };
+  return { name, rest: rest || 90, sets, bw: !!opts.bw, circuit: !!opts.circuit };
+}
+// "Dumbbell swing (hold one end of the dumbbell)" → "Dumbbell swing" + "hold one end of the dumbbell"
+const shortName = (n) => n.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+const nameDetail = (n) => (n.match(/\(([^)]*)\)/) || [])[1] || '';
+// "12 reps", "30 sec", "8 each": add "reps" only to plain numbers
+const repsWord = (r) => (/[a-z]/i.test(r) ? r : `${r} rep${r === '1' ? '' : 's'}`);
+// How a set reads: "12 kg × 10–12", "30–45 sec, bodyweight", "12 reps"
+function setLabel(e, s) {
+  const kg = s.kg || s.kgHint, reps = s.reps || s.repsHint;
+  if (kg) return `${esc(kg)} ${unit()} × ${esc(reps || '?')}`;
+  if (!reps) return 'not set yet';
+  return esc(repsWord(reps)) + (e.bw ? ', bodyweight' : '');
 }
 function finishWorkout() {
   const a = db.active; if (!a) return;
@@ -389,6 +405,60 @@ function anatomySvg(rec, opts = {}) {
     ${figure(BODY.front, 0)}${figure(BODY.back, 220)}${mark}</svg>`;
 }
 
+/* ---------- ready-made plans ---------- */
+// Added on request with one tap from the Routines tab. Reps keep the plan's own wording.
+const X = (name, sets, reps, rest, extra = {}) => ({ name, sets, reps, rest, ...extra });
+const PLANS = [{
+  id: 'four-day-1',
+  title: '4-day plan',
+  folder: '4-Day Plan',
+  routines: [
+    { name: 'Day 1 · Glutes + Inner Thighs', exercises: [
+      X('Dumbbell sumo squat', 3, '12', 90), X('Dumbbell Romanian deadlift', 3, '10–12', 90),
+      X('Dumbbell hip thrust (upper back on bench)', 3, '12', 90), X('Dumbbell lateral lunge', 3, '8 each', 60),
+      X('Cable adduction', 3, '12 each', 60), X('Leg curl', 3, '12', 60)] },
+    { name: 'Day 2 · Upper Body + Core', exercises: [
+      X('Chest press machine', 3, '12', 90), X('Lat pulldown (neutral)', 3, '12', 90), X('Shoulder press machine', 3, '12', 90),
+      X('Low row', 3, '12', 90), X('Pallof press', 3, '10 each', 45), X('Dead bug', 3, '10 each', 45, { bw: true }),
+      X('Plank', 3, '30–45 sec', 45, { bw: true })] },
+    { name: 'Day 3 · Legs + Glutes', exercises: [
+      X('Dumbbell Bulgarian split squat (back foot on bench)', 3, '8–10 each', 90), X('Dumbbell goblet squat', 3, '12', 90),
+      X('Single-leg dumbbell RDL', 3, '8 each', 60), X('Cable glute kickback', 3, '12 each', 60),
+      X('Leg extension', 3, '12', 60), X('Dumbbell calf raise', 3, '15', 45)] },
+    { name: 'Day 4 · Full Body Circuit', roundRest: 90,
+      note: 'Circuit: 40 seconds of work, 20 seconds of rest, going round all six exercises. 3–4 rounds, with 1–2 minutes of rest between rounds. Finish after round 3 if that is enough today. Then do the two core exercises.',
+      exercises: [
+      X('Dumbbell swing (hold one end of the dumbbell)', 4, '40 sec', 20, { circuit: true }),
+      X('Push-ups (on knees or hands on bench)', 4, '40 sec', 20, { circuit: true, bw: true }),
+      X('Skater hops', 4, '40 sec', 20, { circuit: true, bw: true }),
+      X('Dumbbell bent-over row', 4, '40 sec', 20, { circuit: true }),
+      X('Mountain climbers', 4, '40 sec', 20, { circuit: true, bw: true }),
+      X('Dumbbell thrusters (squat to press)', 4, '40 sec', 20, { circuit: true }),
+      X('Ab crunch machine', 3, '12', 45), X('Side plank', 2, '30 sec each', 30, { bw: true })] }
+  ],
+  // muscles for exercises the app can't work out from the name alone
+  muscles: {
+    'cable adduction': { p: ['Quads'], s: ['Glutes'] },
+    'pallof press': { p: ['Abs'], s: [] },
+    'dead bug': { p: ['Abs'], s: [] },
+    'dumbbell swing (hold one end of the dumbbell)': { p: ['Glutes', 'Hamstrings'], s: ['Lower back', 'Shoulders'] },
+    'skater hops': { p: ['Glutes', 'Quads'], s: ['Calves'] },
+    'mountain climbers': { p: ['Abs'], s: ['Shoulders', 'Quads'] },
+    'dumbbell thrusters (squat to press)': { p: ['Quads', 'Glutes', 'Shoulders'], s: ['Triceps'] }
+  }
+}];
+const SAMPLE_NAMES = ['Push Day A', 'Pull Day B', 'Legs'];
+function addPlan(id, removeSamples) {
+  const plan = PLANS.find((p) => p.id === id); if (!plan) return;
+  if (removeSamples) db.routines = db.routines.filter((r) => !SAMPLE_NAMES.includes(r.name));
+  plan.routines.forEach((r) => db.routines.push({ ...JSON.parse(JSON.stringify(r)), id: uid(), folder: plan.folder }));
+  db.muscles = db.muscles || {};
+  Object.entries(plan.muscles).forEach(([k, v]) => { if (!db.muscles[k]) db.muscles[k] = v; });
+  db.plans = [...(db.plans || []), id];
+  save(); routineFilter = plan.folder;
+  toast(`${plan.title} added`);
+}
+
 /* ---------- views ---------- */
 function greeting() {
   const h = new Date().getHours();
@@ -490,6 +560,17 @@ function viewRoutines() {
   return `
     ${topline('Routines', `${db.routines.length} saved`)}
     ${sentence(db.routines.length ? [['You have ', 0], [`${db.routines.length} routine${db.routines.length === 1 ? '' : 's'}. `, 1], ...(next ? [[next.name, 1], [' is next.', 0]] : [])] : [['No routines yet. ', 1], ['Build one below.', 0]])}
+    ${PLANS.filter((p) => !(db.plans || []).includes(p.id)).map((p) => {
+      const hasSamples = db.routines.some((r) => SAMPLE_NAMES.includes(r.name));
+      return `<div class="frame">
+        <div class="frame-head"><span>Ready to add</span><span>${p.routines.length} routines</span></div>
+        <div class="frame-title">${esc(cap(p.title))}</div>
+        <p class="frame-text" style="margin:0">${p.routines.map((r) => esc(r.name.split(' · ')[1] || r.name)).join(', ')}.</p>
+        ${button('Add the ' + esc(p.title), `data-action="add-plan" data-id="${p.id}"`)}
+        ${hasSamples ? `<button class="text-link" data-action="add-plan" data-id="${p.id}" data-replace="1">Add it and remove the 3 sample routines</button>` : ''}
+        <button class="text-link" data-action="skip-plan" data-id="${p.id}">Not now</button>
+      </div>`;
+    }).join('')}
     ${folders.length > 2 ? `<p class="commas">${folders.map((f) => `<button class="${f === routineFilter ? 'on' : ''}" data-action="filter" data-folder="${esc(f)}">${esc(f)}</button>`).join(', ')}</p>` : ''}
     <div class="rows">${list.map((r) => {
       const ready = routineReadiness(r, rec);
@@ -533,6 +614,7 @@ function viewRoutineEdit(id) {
     <input id="r-name" class="title-input" data-draft="name" value="${esc(d.name)}" placeholder="Name this routine" autocomplete="off" aria-label="Routine name">
     <div class="field"><label for="r-folder">Folder</label><input id="r-folder" class="line-input" data-draft="folder" value="${esc(d.folder)}" placeholder="optional, e.g. Push / Pull / Legs" list="folders" autocomplete="off">
       <datalist id="folders">${[...new Set(db.routines.map((r) => r.folder).filter(Boolean))].map((f) => `<option value="${esc(f)}">`).join('')}</datalist></div>
+    ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
     <section><div class="label">Exercises</div>
     ${d.exercises.map((e, i) => `
       <div class="ex-edit">
@@ -544,9 +626,10 @@ function viewRoutineEdit(id) {
         </div>
         <div class="ex-nums">
           <label><input class="line-input" inputmode="numeric" data-ex="${i}" data-key="sets" value="${esc(e.sets)}"> sets</label>
-          <label>of <input class="line-input" inputmode="numeric" data-ex="${i}" data-key="reps" value="${esc(e.reps)}"> reps</label>
+          <label>of <input class="line-input reps" inputmode="text" data-ex="${i}" data-key="reps" value="${esc(e.reps)}"> reps</label>
           <label><input class="line-input" inputmode="numeric" data-ex="${i}" data-key="rest" value="${esc(e.rest)}"> s rest</label>
         </div>
+        <p class="commas small ex-flags"><button class="${e.bw ? 'on' : ''}" data-action="ex-flag" data-i="${i}" data-flag="bw">bodyweight</button>, <button class="${e.circuit ? 'on' : ''}" data-action="ex-flag" data-i="${i}" data-flag="circuit">part of a circuit</button></p>
         ${musclePicker(e.name, i)}
       </div>`).join('')}
     </section>
@@ -560,7 +643,14 @@ function viewRoutineEdit(id) {
 // The set you're on: the one you tapped, or the first one not done yet
 function currentSet(a) {
   if (a.focus && a.exercises[a.focus.ei] && a.exercises[a.focus.ei].sets[a.focus.si]) return a.focus;
+  // circuit exercises: round 1 of each, then round 2 of each, and so on
+  const circ = a.exercises.map((e, ei) => ei).filter((ei) => a.exercises[ei].circuit);
+  const rounds = Math.max(0, ...circ.map((ei) => a.exercises[ei].sets.length));
+  for (let si = 0; si < rounds; si++) {
+    for (const ei of circ) { const st = a.exercises[ei].sets[si]; if (st && !st.done) return { ei, si }; }
+  }
   for (let ei = 0; ei < a.exercises.length; ei++) {
+    if (a.exercises[ei].circuit) continue;
     const si = a.exercises[ei].sets.findIndex((s) => !s.done);
     if (si >= 0) return { ei, si };
   }
@@ -570,8 +660,7 @@ function nextSetText() {
   const a = db.active; if (!a) return '';
   const cur = currentSet(a); if (!cur) return 'all sets done';
   const e = a.exercises[cur.ei], s = e.sets[cur.si];
-  const kg = s.kg || s.kgHint, reps = s.reps || s.repsHint;
-  return `next: ${esc(e.name)}${kg && reps ? `, ${esc(kg)} × ${esc(reps)}` : ''}`;
+  return `next: ${esc(shortName(e.name))}, ${setLabel(e, s)}`;
 }
 function workoutCaption() {
   const a = db.active; if (!a) return;
@@ -597,17 +686,17 @@ function viewWorkout() {
   let parts;
   if (cur) {
     const e = a.exercises[cur.ei], s = e.sets[cur.si];
-    parts = [[e.name + ', ', 1], [`set ${cur.si + 1} of ${e.sets.length}.`, 0]];
+    parts = [[shortName(e.name) + ', ', 1], [`${e.circuit ? 'round' : 'set'} ${cur.si + 1} of ${e.sets.length}.`, 0]];
     if (s.prev) parts.push([' Last time you did ', 0], [s.prev.replace(' × ', ' × ') + '.', 1]);
     // a gentle nudge: on the first set, if you matched last time, suggest a little more
     const prevKg = num(s.kgHint);
     const note = cur.si === 0 && s.prev && prevKg ? `<div class="margin-note" aria-hidden="true">try ${fmt(prevKg + (unit() === 'lb' ? 5 : 2.5))}?<svg width="40" height="30" viewBox="0 0 40 30"><path class="pen-static" d="M36 4 Q20 6 8 22 M8 22 L9 13 M8 22 L16 20"/></svg></div>` : '';
     focus = `<div class="focus">
-        <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${unit()}</span></label>
-        <label class="big-field"><input class="big-num num" inputmode="numeric" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>reps</span></label>
+        <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
+        <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="text" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
         ${note}
       </div>
-      ${s.done ? button('Save this set', `data-action="unfocus"`) : button('Done, start rest', `data-action="toggle-set" data-ei="${cur.ei}" data-si="${cur.si}"`)}`;
+      ${s.done ? button('Save this set', `data-action="unfocus"`) : button(e.circuit ? 'Done, next exercise' : 'Done, start rest', `data-action="toggle-set" data-ei="${cur.ei}" data-si="${cur.si}"`)}`;
   } else {
     parts = [['All sets done. ', 1], ['Nice work. Finish when you’re ready.', 0]];
     focus = button('Finish workout', 'data-action="finish"');
@@ -615,18 +704,19 @@ function viewWorkout() {
   return `
     ${topline(esc(a.name), `<span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length} of ${total} sets`)}
     ${sentence(parts, 'mid')}
+    ${cur && nameDetail(a.exercises[cur.ei].name) ? `<p class="note ink-note">${esc(cap(nameDetail(a.exercises[cur.ei].name)))}.</p>` : ''}
+    ${a.note && cur && a.exercises[cur.ei].circuit ? `<p class="note">${esc(a.note)}</p>` : ''}
     ${focus}
     ${a.exercises.map((e, ei) => {
       const mm = musclesFor(e.name);
       return `<section class="wk-ex">
-        <div class="wk-ex-head"><span class="ink">${esc(e.name)}</span><span class="soft">${mm.p.length ? esc(mm.p.join(', ')) : ''}</span>
+        <div class="wk-ex-head"><span class="ink">${esc(shortName(e.name))}</span><span class="soft">${e.circuit ? 'circuit · ' : ''}${esc(nameDetail(e.name) || mm.p.join(', '))}</span>
           <button class="icon-plain" data-action="w-ex-remove" data-ei="${ei}" aria-label="Remove ${esc(e.name)}">${icon.x}</button></div>
         ${e.sets.map((s, si) => {
           const isCur = cur && cur.ei === ei && cur.si === si;
-          const kg = s.kg || s.kgHint, reps = s.reps || s.repsHint;
           return `<div class="set ${s.done ? 'done' : ''} ${isCur ? 'cur' : ''}">
             <button class="set-main" data-action="focus-set" data-ei="${ei}" data-si="${si}" aria-label="Edit set ${si + 1}">
-              <span class="set-n">${si + 1}</span><span class="${s.kg || s.done ? '' : 'soft'}">${kg ? `${esc(kg)} ${unit()} × ${esc(reps || '?')}` : 'not set yet'}</span>${isCur ? '<span class="set-now">now</span>' : ''}</button>
+              <span class="set-n">${si + 1}</span><span class="${s.kg || s.done ? '' : 'soft'}">${setLabel(e, s)}</span>${isCur ? '<span class="set-now">now</span>' : ''}</button>
             <button class="tick" data-action="toggle-set" data-ei="${ei}" data-si="${si}" aria-label="Set ${si + 1} ${s.done ? 'done, tap to undo' : 'not done'}" aria-pressed="${s.done}">${s.done ? penTick() : '<span class="tick-box"></span>'}</button>
           </div>`;
         }).join('')}
@@ -757,8 +847,8 @@ function viewHistory(id) {
   return `
     ${topline('<a href="#/today">← Today</a>', dateLong(t))}
     ${sentence([[w.name + ', ', 1], [new Date(t).toLocaleDateString('en-GB', { weekday: 'long' }) + '. ', 0], [minutes(t - w.start) + ' ', 1], ['and ', 0], [`${fmt(Math.round(volume(w)))} ${unit()}`, 1], [w.prs ? ` lifted, with ${w.prs} new best${w.prs > 1 ? 's' : ''}.` : ' lifted.', 0]], 'mid')}
-    ${w.exercises.map((e) => `<section class="wk-ex"><div class="wk-ex-head"><span class="ink">${esc(e.name)}</span></div>
-      ${e.sets.map((s, i) => `<div class="set done"><span class="set-main"><span class="set-n">${i + 1}</span><span>${fmt(num(s.kg))} ${unit()} × ${fmt(num(s.reps))}</span></span><span class="tick">${penTick()}</span></div>`).join('')}</section>`).join('')}
+    ${w.exercises.map((e) => `<section class="wk-ex"><div class="wk-ex-head"><span class="ink">${esc(shortName(e.name))}</span><span class="soft">${esc(nameDetail(e.name))}</span></div>
+      ${e.sets.map((s, i) => `<div class="set done"><span class="set-main"><span class="set-n">${i + 1}</span><span>${kgText(s.kg) ? `${kgText(s.kg)} ${unit()} × ${esc(repsText(s.reps))}` : esc(repsWord(repsText(s.reps)))}</span></span><span class="tick">${penTick()}</span></div>`).join('')}</section>`).join('')}
     <p class="commas small"><button class="danger" data-action="delete-workout" data-id="${w.id}">Delete this workout</button></p>`;
 }
 
@@ -848,7 +938,11 @@ document.addEventListener('click', (ev) => {
         if (s.reps === '' && s.repsHint !== '') s.reps = s.repsHint;
         if (s.reps === '') { toast('Enter your reps first'); return; }
         s.done = true;
-        const rest = a.exercises[ei].rest || 90;
+        let rest = a.exercises[ei].rest || 90;
+        if (a.exercises[ei].circuit) {
+          const roundDone = a.exercises.every((x) => !x.circuit || !x.sets[si] || x.sets[si].done);
+          if (roundDone) rest = a.roundRest || 90;
+        }
         a.restEnd = Date.now() + rest * 1000;
         a.restTotal = rest * 1000;
         a.focus = null;
@@ -883,7 +977,10 @@ document.addEventListener('click', (ev) => {
       if (confirm('Discard this workout? Nothing from it will be saved.')) { db.active = null; save(); location.hash = '#/today'; }
       break;
     case 'filter': routineFilter = t.dataset.folder; rerender(); break;
+    case 'add-plan': addPlan(t.dataset.id, t.dataset.replace === '1'); rerender(); break;
+    case 'skip-plan': db.plans = [...(db.plans || []), t.dataset.id]; save(); rerender(); break;
     case 'ex-add': draft.exercises.push(ex('', 3, 10, 90)); rerender(); { const ins = app.querySelectorAll('[data-key="name"]'); ins[ins.length - 1].focus(); } break;
+    case 'ex-flag': { const e = draft.exercises[+t.dataset.i]; e[t.dataset.flag] = !e[t.dataset.flag]; rerender(); break; }
     case 'ex-remove': draft.exercises.splice(+t.dataset.i, 1); musclePickerOpen = ''; rerender(); break;
     case 'muscle-pick': selectedMuscle = selectedMuscle === t.dataset.m ? null : t.dataset.m; rerender(); break;
     case 'muscles-toggle': musclePickerOpen = musclePickerOpen === t.dataset.i ? '' : t.dataset.i; rerender(); break;
@@ -901,9 +998,9 @@ document.addEventListener('click', (ev) => {
     case 'save-routine': case 'save-start': {
       if (!draft) return;
       const d = draft; d.name = d.name.trim(); d.folder = (d.folder || '').trim();
-      d.exercises = d.exercises.filter((e) => e.name.trim()).map((e) => ({ name: e.name.trim(), sets: Math.max(1, parseInt(e.sets, 10) || 3), reps: parseInt(e.reps, 10) || '', rest: parseInt(e.rest, 10) || 90 }));
+      d.exercises = d.exercises.filter((e) => e.name.trim()).map((e) => ({ name: e.name.trim(), sets: Math.max(1, parseInt(e.sets, 10) || 3), reps: repsText(e.reps), rest: parseInt(e.rest, 10) || 90, ...(e.bw ? { bw: true } : {}), ...(e.circuit ? { circuit: true } : {}) }));
       if (!d.name) { toast('Give the routine a name'); document.getElementById('r-name').focus(); return; }
-      const clean = { id: d.id, name: d.name, folder: d.folder, exercises: d.exercises };
+      const clean = { id: d.id, name: d.name, folder: d.folder, exercises: d.exercises, ...(d.note ? { note: d.note } : {}), ...(d.roundRest ? { roundRest: d.roundRest } : {}) };
       const i = db.routines.findIndex((r) => r.id === d.id);
       if (i >= 0) db.routines[i] = clean; else db.routines.push(clean);
       save(); draft = null; toast('Routine saved');
@@ -935,7 +1032,7 @@ document.addEventListener('input', (ev) => {
   if (t.dataset.ex !== undefined && draft) { draft.exercises[+t.dataset.ex][t.dataset.key] = t.value; return; }
   if (t.dataset.si !== undefined && db.active) {
     const s = db.active.exercises[+t.dataset.ei].sets[+t.dataset.si];
-    s[t.dataset.key] = t.value.replace(/[^0-9.,]/g, '');
+    s[t.dataset.key] = t.dataset.key === 'kg' ? t.value.replace(/[^0-9.,]/g, '') : t.value.replace(/[^0-9.,–\- a-z]/gi, '').slice(0, 12);
     save();
   }
 });
