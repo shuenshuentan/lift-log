@@ -243,11 +243,12 @@ function newWorkoutExercise(name, setCount = 3, targetReps = '', rest = 90, opts
   const sets = [];
   for (let i = 0; i < Math.max(1, setCount); i++) {
     const p = prev[i] || prev[prev.length - 1];
+    // last time's numbers are filled in (marked "auto" so changing set 1 can still update them)
     sets.push({
       prev: p ? `${kgText(p.kg) ? kgText(p.kg) + ' × ' : ''}${repsText(p.reps)}` : '',
       kgHint: p ? kgText(p.kg) : '',
       repsHint: repsText(targetReps) || (p ? repsText(p.reps) : ''),
-      kg: '', reps: '', done: false
+      kg: p ? kgText(p.kg) : '', reps: p ? repsText(p.reps) : '', auto: !!p, done: false
     });
   }
   return { name, rest: rest || 90, sets, bw: !!opts.bw, circuit: !!opts.circuit };
@@ -347,10 +348,17 @@ const ARROW = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24
 const sentence = (parts, cls = '') => `<h1 class="sentence ${cls}">${parts.map(([t, strong]) => `<span class="${strong ? 'ink' : 'soft'}">${t}</span>`).join('')}</h1>`;
 const topline = (left, right) => `<div class="topline"><span>${left}</span><span>${right}</span></div>`;
 const button = (label, attrs, cls = '') => `<button class="pill ${cls}" ${attrs}><span>${label}</span>${ARROW}</button>`;
-const listJoin = (xs) => xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+// "back, chest and shoulders" rather than "back and chest and shoulders"
+const listJoin = (xs) => xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + (xs.length === 2 && xs[1].includes(' and ') ? ', ' : ' and ') + xs[xs.length - 1];
 const timesWord = (n) => ['not yet', 'once', 'twice'][n] || `${n} times`;
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// Routine names like "Day 1 · Glutes + Inner Thighs": a small label over a short title
+function titleParts(name) {
+  const i = name.indexOf(' · ');
+  return i > 0 ? { kicker: name.slice(0, i), title: name.slice(i + 3) } : { kicker: '', title: name };
+}
+const titleHtml = (name, cls) => { const t = titleParts(name); return `${t.kicker ? `<span class="kicker">${esc(t.kicker)}</span>` : ''}<span class="${cls}">${esc(t.title)}</span>`; };
 
 // When a muscle will be ready, in words
 function readyWhen(r, now = Date.now()) {
@@ -408,7 +416,9 @@ function anatomySvg(rec, opts = {}) {
     if (box) {
       const x0 = view === 'front' ? 0 : 220;
       mark = `<path class="pen" pathLength="1" d="${penCircle(box[0] + x0, box[1], box[2], box[3], m.length)}"/>`;
-      if (opts.mark.note) mark += `<text class="pen-note" x="${x0 + box[0] + box[2] - 6}" y="${box[1] - box[3] - 4}" transform="rotate(-4 ${x0 + box[0]} ${box[1]})">${esc(opts.mark.note)}</text>`;
+      // the note sits on the outer side, so it never runs off the frame
+      const onBack = view === 'back';
+      if (opts.mark.note) mark += `<text class="pen-note" text-anchor="${onBack ? 'end' : 'start'}" x="${onBack ? x0 + box[0] - box[2] + 10 : x0 + box[0] + box[2] - 10}" y="${box[1] - box[3] - 4}" transform="rotate(-4 ${x0 + box[0]} ${box[1]})">${esc(opts.mark.note)}</text>`;
     }
   }
   const figure = (parts, x) => `<g transform="translate(${x} 0)"><path d="${BODY.outline}" fill="${fill}" stroke="${line}" stroke-width="1.2"/>${parts.map(shape).join('')}</g>`;
@@ -530,7 +540,7 @@ function viewToday() {
     frame = `<div class="frame">
       <div class="frame-head"><span>Suggested</span><span>${ready ? ready.pct + '% recovered' : ''}</span></div>
       <div class="frame-row">
-        <div class="grow"><div class="frame-title">${esc(next.name)}</div>
+        <div class="grow"><div class="frame-titles">${titleHtml(next.name, 'frame-title' + (titleParts(next.name).title.length > 14 ? ' long' : ''))}</div>
         <p class="frame-text">${next.exercises.map((e) => esc(e.name)).join(', ')}.</p></div>
         <a href="#/recovery" class="frame-body" aria-label="See your body">${anatomySvg(rec, { mini: true })}</a>
       </div>
@@ -587,7 +597,7 @@ function viewRoutines() {
       const ready = routineReadiness(r, rec);
       return `<div class="routine">
         <a href="#/routine/${r.id}" class="routine-main">
-          <span class="routine-name">${esc(r.name)}</span>
+          ${titleHtml(r.name, 'routine-name')}
           <span class="routine-ex">${r.exercises.map((e) => esc(e.name)).join(', ') || 'No exercises yet'}.</span>
           <span class="row-meta">${r.exercises.reduce((t, e) => t + (+e.sets || 0), 0)} sets · ${lastDone(r.id)}${ready ? ` · <span style="color:${recoveryColor(ready.pct)}">${ready.pct}% recovered</span>` : ''}</span>
         </a>
@@ -848,12 +858,12 @@ function viewRecovery() {
   } else parts = [['Everything is recovered. ', 1], ['Train whatever you like.', 0]];
 
   const markMuscle = rec.find((r) => r.name === selectedMuscle) || recovering[0];
-  const mark = markMuscle ? { name: markMuscle.name, note: markMuscle.name === selectedMuscle ? `${markMuscle.pct}%` : (relDay(markMuscle.last) === 'yesterday' ? 'since yesterday' : '') } : null;
+  const mark = markMuscle ? { name: markMuscle.name, note: markMuscle.name === selectedMuscle ? markMuscle.name : (relDay(markMuscle.last) === 'yesterday' ? 'since yesterday' : '') } : null;
   const sel = rec.find((r) => r.name === selectedMuscle);
   const focus = sel || recovering[0];
   caption = focus
-    ? { title: `${esc(focus.name)} ${focus.pct}%`, sub: readyWhen(focus), pill: suggestions[0] ? { label: `${suggestions[0].r.name} →`, attrs: `data-action="start" data-id="${suggestions[0].r.id}"` } : null }
-    : { title: 'All recovered', sub: 'train whatever you like', pill: suggestions[0] ? { label: `${suggestions[0].r.name} →`, attrs: `data-action="start" data-id="${suggestions[0].r.id}"` } : null };
+    ? { title: `${esc(focus.name)} ${focus.pct}%`, sub: readyWhen(focus), pill: suggestions[0] ? { label: `${titleParts(suggestions[0].r.name).kicker || suggestions[0].r.name} →`, attrs: `data-action="start" data-id="${suggestions[0].r.id}"` } : null }
+    : { title: 'All recovered', sub: 'train whatever you like', pill: suggestions[0] ? { label: `${titleParts(suggestions[0].r.name).kicker || suggestions[0].r.name} →`, attrs: `data-action="start" data-id="${suggestions[0].r.id}"` } : null };
 
   return `
     ${topline('<a href="#/today">← Today</a>', `${recovering.length} of ${rec.length} muscles recovering`)}
@@ -861,7 +871,7 @@ function viewRecovery() {
     <div class="frame body-frame">
       <div class="frame-head"><span>Front</span><span>Back</span></div>
       ${anatomySvg(rec, { mark })}
-      <p class="note center">Tap a muscle to see it.</p>
+      ${sel ? `<p class="picked"><span class="ink">${esc(sel.name)}</span> <span style="color:${recoveryColor(sel.pct)}">${sel.pct}%</span> <span class="soft">recovered, ${readyWhen(sel)}${sel.last ? `. Trained ${relDay(sel.last)}` : ''}.</span></p>` : '<p class="note center">Tap a muscle to see its name and how recovered it is.</p>'}
     </div>
     ${recovering.length ? `<div class="rows">${recovering.map((r) => `<button class="row" data-action="muscle-pick" data-m="${esc(r.name)}"><span class="row-main">${esc(r.name)}</span><span class="row-meta">${readyWhen(r)}</span><span class="row-pct" style="color:${recoveryColor(r.pct)}">${r.pct}%</span></button>`).join('')}</div>` : ''}
     ${suggestions.length ? `<section><div class="label">Best to train now</div><div class="rows">${suggestions.slice(0, 3).map((x) => `<div class="routine"><div class="routine-main"><span class="routine-name small">${esc(x.r.name)}</span><span class="row-meta"><span style="color:${recoveryColor(x.ready.pct)}">${x.ready.pct}%</span> recovered</span></div><button class="go" data-action="start" data-id="${x.r.id}">Start ${ARROW}</button></div>`).join('')}</div></section>` : ''}
@@ -974,6 +984,7 @@ document.addEventListener('click', (ev) => {
         if (s.kg === '' && s.kgHint !== '') s.kg = s.kgHint;
         if (s.reps === '' && s.repsHint !== '') s.reps = s.repsHint;
         else if (s.reps !== '' && /^[\d.,–-]+$/.test(s.reps)) s.reps = joinReps(cleanRepNumber(s.reps.replace(',', '.')), splitReps(s.repsHint).u);
+        a.exercises[ei].sets.forEach((n, j) => { if (j > si && !n.done && n.auto && /^[\d.,–-]+$/.test(n.reps)) n.reps = s.reps; });
         if (s.reps === '') { toast('Enter your reps first'); return; }
         s.done = true;
         let rest = a.exercises[ei].rest || 90;
@@ -991,7 +1002,7 @@ document.addEventListener('click', (ev) => {
     case 'unfocus': a.focus = null; save(); rerender(); break;
     case 'add-set': {
       const e = a.exercises[ei]; const last = e.sets[e.sets.length - 1] || {};
-      e.sets.push({ prev: '', kgHint: last.kg || last.kgHint || '', repsHint: last.reps || last.repsHint || '', kg: '', reps: '', done: false });
+      e.sets.push({ prev: '', kgHint: last.kg || last.kgHint || '', repsHint: last.reps || last.repsHint || '', kg: last.kg || '', reps: last.reps || '', auto: true, done: false });
       save(); rerender(); break;
     }
     case 'remove-set': { const e = a.exercises[ei]; if (e.sets.length > 1) { e.sets.pop(); a.focus = null; save(); rerender(); } break; }
@@ -1080,8 +1091,16 @@ document.addEventListener('input', (ev) => {
     return;
   }
   if (t.dataset.si !== undefined && db.active) {
-    const s = db.active.exercises[+t.dataset.ei].sets[+t.dataset.si];
-    s[t.dataset.key] = t.dataset.key === 'kg' ? t.value.replace(/[^0-9.,]/g, '') : t.value.replace(/[^0-9.,–-]/g, '').slice(0, 7);
+    const e = db.active.exercises[+t.dataset.ei], si = +t.dataset.si, key = t.dataset.key;
+    const s = e.sets[si];
+    s[key] = key === 'kg' ? t.value.replace(/[^0-9.,]/g, '') : t.value.replace(/[^0-9.,–-]/g, '').slice(0, 7);
+    s.auto = false;
+    // fill the same number into the later sets you haven't done or typed yourself
+    for (let j = si + 1; j < e.sets.length; j++) {
+      const n = e.sets[j];
+      if (n.done || !(n.auto || n[key] === '')) continue;
+      n[key] = s[key]; n.auto = true;
+    }
     save();
   }
 });
