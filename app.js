@@ -252,6 +252,17 @@ function newWorkoutExercise(name, setCount = 3, targetReps = '', rest = 90, opts
   }
   return { name, rest: rest || 90, sets, bw: !!opts.bw, circuit: !!opts.circuit };
 }
+// Reps are typed on the number pad: "10.12" becomes the range "10–12";
+// the unit (each side / seconds) is picked separately and kept with the number.
+const REP_UNITS = [['', 'reps'], ['each', 'reps each side'], ['sec', 'seconds'], ['sec each', 'seconds each side']];
+function splitReps(r) {
+  const str = String(r ?? '');
+  const m = str.match(/[\d.]+(?:\s*[–-]\s*[\d.]+)?/);
+  const u = /sec/i.test(str) ? (/each/i.test(str) ? 'sec each' : 'sec') : /each/i.test(str) ? 'each' : '';
+  return { n: m ? m[0].replace(/\s*[-–]\s*/, '–') : '', u };
+}
+const joinReps = (n, u) => (n ? (u ? `${n} ${u}` : n) : '');
+const cleanRepNumber = (v) => String(v).replace(/[^\d.–]/g, '').replace(/^(\d+)\.(\d+)$/, '$1–$2');
 // "Dumbbell swing (hold one end of the dumbbell)" → "Dumbbell swing" + "hold one end of the dumbbell"
 const shortName = (n) => n.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
 const nameDetail = (n) => (n.match(/\(([^)]*)\)/) || [])[1] || '';
@@ -611,7 +622,7 @@ function viewRoutineEdit(id) {
   caption = { title: id === 'new' ? 'New routine' : 'Editing', sub: esc(d.name || 'untitled'), pill: { label: 'Save', attrs: 'data-action="save-routine"' } };
   return `
     ${topline('<a href="#/routines">← Routines</a>', id === 'new' ? 'New' : 'Edit')}
-    <input id="r-name" class="title-input" data-draft="name" value="${esc(d.name)}" placeholder="Name this routine" autocomplete="off" aria-label="Routine name">
+    <textarea id="r-name" class="title-input autosize" rows="1" data-draft="name" placeholder="Name this routine" aria-label="Routine name">${esc(d.name)}</textarea>
     <div class="field"><label for="r-folder">Folder</label><input id="r-folder" class="line-input" data-draft="folder" value="${esc(d.folder)}" placeholder="optional, e.g. Push / Pull / Legs" list="folders" autocomplete="off">
       <datalist id="folders">${[...new Set(db.routines.map((r) => r.folder).filter(Boolean))].map((f) => `<option value="${esc(f)}">`).join('')}</datalist></div>
     ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
@@ -620,14 +631,16 @@ function viewRoutineEdit(id) {
       <div class="ex-edit">
         <div class="ex-edit-top">
           <span class="ex-n">${i + 1}</span>
-          <input class="line-input big" data-ex="${i}" data-key="name" value="${esc(e.name)}" placeholder="Exercise name" list="exnames" aria-label="Exercise ${i + 1} name" autocomplete="off">
+          ${e.name ? `<textarea class="line-input big autosize" rows="1" data-ex="${i}" data-key="name" aria-label="Exercise ${i + 1} name">${esc(e.name)}</textarea>`
+            : `<input class="line-input big" data-ex="${i}" data-key="name" value="" placeholder="Exercise name" list="exnames" aria-label="Exercise ${i + 1} name" autocomplete="off">`}
           <button class="icon-plain" data-action="ex-up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${icon.up}</button>
           <button class="icon-plain" data-action="ex-remove" data-i="${i}" aria-label="Remove exercise">${icon.x}</button>
         </div>
         <div class="ex-nums">
-          <label><input class="line-input" inputmode="numeric" data-ex="${i}" data-key="sets" value="${esc(e.sets)}"> sets</label>
-          <label>of <input class="line-input reps" inputmode="text" data-ex="${i}" data-key="reps" value="${esc(e.reps)}"> reps</label>
-          <label><input class="line-input" inputmode="numeric" data-ex="${i}" data-key="rest" value="${esc(e.rest)}"> s rest</label>
+          <label><input class="line-input" inputmode="numeric" pattern="[0-9]*" data-ex="${i}" data-key="sets" value="${esc(e.sets)}"> sets</label>
+          <label>of <input class="line-input reps" inputmode="decimal" data-ex="${i}" data-key="repsNum" value="${esc(splitReps(e.reps).n)}" aria-label="Reps (type 10.12 for a range)"></label>
+          <button class="unit-btn" data-action="reps-unit" data-i="${i}" aria-label="Change what the number counts">${REP_UNITS.find(([u]) => u === splitReps(e.reps).u)[1]}</button>
+          <label><input class="line-input" inputmode="numeric" pattern="[0-9]*" data-ex="${i}" data-key="rest" value="${esc(e.rest)}"> s rest</label>
         </div>
         <p class="commas small ex-flags"><button class="${e.bw ? 'on' : ''}" data-action="ex-flag" data-i="${i}" data-flag="bw">bodyweight</button>, <button class="${e.circuit ? 'on' : ''}" data-action="ex-flag" data-i="${i}" data-flag="circuit">part of a circuit</button></p>
         ${musclePicker(e.name, i)}
@@ -676,6 +689,19 @@ function workoutCaption() {
   }
   caption = { title: esc(a.name), sub: `<span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length} of ${total} sets`, pill: { label: 'Finish', attrs: 'data-action="finish"' } };
 }
+// A big live countdown while you rest; the next set's numbers stay ready below it
+function restPanel(a) {
+  if (!a.restEnd) return '';
+  const left = a.restEnd - Date.now();
+  const over = left <= 0;
+  const frac = over ? 1 : 1 - left / (a.restTotal || 90000);
+  return `<div class="rest-panel ${over ? 'over' : ''}" role="timer" aria-live="off">
+    <div class="rest-top"><span>${over ? 'Rest over' : 'Resting'}</span><span>${over ? 'go when you’re ready' : 'next set below'}</span></div>
+    <div class="rest-big num" data-restbig>${over ? 'Go.' : clock(left)}</div>
+    <div class="rest-bar"><i data-restbar style="width:${(frac * 100).toFixed(1)}%"></i></div>
+    <p class="commas">${over ? '' : '<button data-action="rest-adj" data-d="-15">−15s</button>, <button data-action="rest-adj" data-d="15">+15s</button>, '}<button data-action="rest-skip">${over ? 'close' : 'skip rest'}</button></p>
+  </div>`;
+}
 function viewWorkout() {
   const a = db.active;
   if (!a) { caption = { title: 'No workout', sub: 'start one from Today', pill: { label: 'Today', href: '#/today' } }; return `${sentence([['No workout ', 1], ['in progress.', 0]])}<a class="pill" href="#/today"><span>Go to Today</span>${ARROW}</a>`; }
@@ -693,7 +719,7 @@ function viewWorkout() {
     const note = cur.si === 0 && s.prev && prevKg ? `<div class="margin-note" aria-hidden="true">try ${fmt(prevKg + (unit() === 'lb' ? 5 : 2.5))}?<svg width="40" height="30" viewBox="0 0 40 30"><path class="pen-static" d="M36 4 Q20 6 8 22 M8 22 L9 13 M8 22 L16 20"/></svg></div>` : '';
     focus = `<div class="focus">
         <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
-        <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="text" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
+        <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
         ${note}
       </div>
       ${s.done ? button('Save this set', `data-action="unfocus"`) : button(e.circuit ? 'Done, next exercise' : 'Done, start rest', `data-action="toggle-set" data-ei="${cur.ei}" data-si="${cur.si}"`)}`;
@@ -706,6 +732,7 @@ function viewWorkout() {
     ${sentence(parts, 'mid')}
     ${cur && nameDetail(a.exercises[cur.ei].name) ? `<p class="note ink-note">${esc(cap(nameDetail(a.exercises[cur.ei].name)))}.</p>` : ''}
     ${a.note && cur && a.exercises[cur.ei].circuit ? `<p class="note">${esc(a.note)}</p>` : ''}
+    ${restPanel(a)}
     ${focus}
     ${a.exercises.map((e, ei) => {
       const mm = musclesFor(e.name);
@@ -894,9 +921,12 @@ function route() {
   if (page !== lastPage) { musclePickerOpen = ''; if (page !== 'recovery') selectedMuscle = null; }
   lastPage = page;
   app.innerHTML = html;
+  app.querySelectorAll('textarea.autosize').forEach(autosize);
   document.querySelectorAll('[data-tab]').forEach((a) => { const on = a.dataset.tab === tab; a.classList.toggle('active', on); a.setAttribute('aria-selected', on); });
   renderCaption();
 }
+// Wrapping text fields grow to fit their text
+function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }
 window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => rerender());
@@ -908,15 +938,18 @@ setInterval(() => {
   const a = db.active;
   if (a.restEnd) {
     const left = a.restEnd - Date.now();
-    const el = document.querySelector('[data-rest]');
-    if (left <= 0 && el) {
+    const el = document.querySelector('[data-rest]') || document.querySelector('[data-restbig]');
+    if (left <= 0 && el && !document.querySelector('.rest-panel.over')) {
       // rest just ended: refresh the caption and buzz where supported
       rerender();
       if (navigator.vibrate) navigator.vibrate(300);
-    } else if (el) {
+    } else if (el && left > 0) {
       el.textContent = clock(left);
+      const frac = 100 * (1 - left / (a.restTotal || 90000));
       const fill = document.querySelector('[data-capfill]');
-      if (fill) fill.style.width = `${100 * (1 - left / (a.restTotal || 90000))}%`;
+      if (fill) fill.style.width = `${frac}%`;
+      const big = document.querySelector('[data-restbig]'); if (big) big.textContent = clock(left);
+      const bar = document.querySelector('[data-restbar]'); if (bar) bar.style.width = `${frac}%`;
     }
   }
 }, 1000);
@@ -936,6 +969,7 @@ document.addEventListener('click', (ev) => {
       if (!s.done) {
         if (s.kg === '' && s.kgHint !== '') s.kg = s.kgHint;
         if (s.reps === '' && s.repsHint !== '') s.reps = s.repsHint;
+        else if (s.reps !== '' && /^[\d.,–-]+$/.test(s.reps)) s.reps = joinReps(cleanRepNumber(s.reps.replace(',', '.')), splitReps(s.repsHint).u);
         if (s.reps === '') { toast('Enter your reps first'); return; }
         s.done = true;
         let rest = a.exercises[ei].rest || 90;
@@ -980,6 +1014,11 @@ document.addEventListener('click', (ev) => {
     case 'add-plan': addPlan(t.dataset.id, t.dataset.replace === '1'); rerender(); break;
     case 'skip-plan': db.plans = [...(db.plans || []), t.dataset.id]; save(); rerender(); break;
     case 'ex-add': draft.exercises.push(ex('', 3, 10, 90)); rerender(); { const ins = app.querySelectorAll('[data-key="name"]'); ins[ins.length - 1].focus(); } break;
+    case 'reps-unit': {
+      const e = draft.exercises[+t.dataset.i]; const { n, u } = splitReps(e.reps);
+      const next = REP_UNITS[(REP_UNITS.findIndex(([x]) => x === u) + 1) % REP_UNITS.length][0];
+      e.reps = joinReps(n || '10', next); rerender(); break;
+    }
     case 'ex-flag': { const e = draft.exercises[+t.dataset.i]; e[t.dataset.flag] = !e[t.dataset.flag]; rerender(); break; }
     case 'ex-remove': draft.exercises.splice(+t.dataset.i, 1); musclePickerOpen = ''; rerender(); break;
     case 'muscle-pick': selectedMuscle = selectedMuscle === t.dataset.m ? null : t.dataset.m; rerender(); break;
@@ -1028,11 +1067,17 @@ document.addEventListener('click', (ev) => {
 
 document.addEventListener('input', (ev) => {
   const t = ev.target;
-  if (t.dataset.draft && draft) { draft[t.dataset.draft] = t.value; return; }
-  if (t.dataset.ex !== undefined && draft) { draft.exercises[+t.dataset.ex][t.dataset.key] = t.value; return; }
+  if (t.dataset.draft && draft) { draft[t.dataset.draft] = t.value.replace(/\n/g, ' '); if (t.classList.contains('autosize')) autosize(t); return; }
+  if (t.classList.contains('autosize')) autosize(t);
+  if (t.dataset.ex !== undefined && draft) {
+    const e = draft.exercises[+t.dataset.ex];
+    if (t.dataset.key === 'repsNum') e.reps = joinReps(cleanRepNumber(t.value), splitReps(e.reps).u);
+    else e[t.dataset.key] = t.dataset.key === 'name' ? t.value.replace(/\n/g, ' ') : t.value;
+    return;
+  }
   if (t.dataset.si !== undefined && db.active) {
     const s = db.active.exercises[+t.dataset.ei].sets[+t.dataset.si];
-    s[t.dataset.key] = t.dataset.key === 'kg' ? t.value.replace(/[^0-9.,]/g, '') : t.value.replace(/[^0-9.,–\- a-z]/gi, '').slice(0, 12);
+    s[t.dataset.key] = t.dataset.key === 'kg' ? t.value.replace(/[^0-9.,]/g, '') : t.value.replace(/[^0-9.,–-]/g, '').slice(0, 7);
     save();
   }
 });
@@ -1044,7 +1089,7 @@ document.addEventListener('change', (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id === 'new-ex') { ev.preventDefault(); document.querySelector('[data-action="w-ex-add"]').click(); }
-  if (ev.key === 'Enter' && ev.target.classList.contains('big-num')) ev.target.blur();
+  if (ev.key === 'Enter' && (ev.target.classList.contains('big-num') || ev.target.tagName === 'TEXTAREA')) { ev.preventDefault(); ev.target.blur(); }
 });
 
 /* ---------- backup ---------- */
