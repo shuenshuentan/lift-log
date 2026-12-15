@@ -41,9 +41,11 @@ button:disabled { opacity: .3; cursor: default; }
 .soft { color: var(--soft); }
 section { display: flex; flex-direction: column; gap: 6px; }
 
+/* a solid strip under the status bar so text scrolls away cleanly instead of blurring underneath it */
+#top-guard { position: fixed; left: 0; right: 0; top: 0; height: calc(var(--safe-top) + 28px); background: linear-gradient(var(--bg) 70%, transparent); z-index: 15; pointer-events: none; }
 #app {
   max-width: 560px; margin: 0 auto;
-  padding: calc(var(--safe-top) + 22px) 20px calc(var(--safe-bottom) + 154px);
+  padding: calc(var(--safe-top) + 48px) 20px calc(var(--safe-bottom) + 240px);
   display: flex; flex-direction: column; gap: 22px;
   animation: settle .35s ease;
 }
@@ -70,6 +72,24 @@ section { display: flex; flex-direction: column; gap: 6px; }
 .commas button, .commas a { color: var(--muted); text-decoration: none; min-height: 32px; }
 .commas button.on { color: var(--ink); text-transform: uppercase; }
 .commas .danger { color: var(--danger); }
+
+/* ---------- chips: small buttons that clearly look tappable ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px;
+  border: 1px solid var(--ink); background: transparent; color: var(--ink); font-size: 15px; letter-spacing: -0.01em; text-decoration: none;
+  transition: transform .12s ease, background .15s ease;
+}
+.chip:active { transform: scale(.96); background: var(--frame); }
+.chip.small { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.chip.on { background: var(--ink); color: var(--bg); }
+.chip.danger { border-color: var(--danger); color: var(--danger); }
+.set-actions { padding-top: 10px; }
+.ex-flags { padding-left: 28px; }
+.end-actions { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+.wk-name { font-size: 13px; color: var(--muted); margin-bottom: -14px; }
+.back-link { text-decoration: none; }
+.topline .settings-link { color: var(--muted); text-decoration: none; }
 
 /* ---------- buttons ---------- */
 .pill {
@@ -217,7 +237,7 @@ section { display: flex; flex-direction: column; gap: 6px; }
 
 /* ---------- the caption bar ---------- */
 #bar {
-  position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 12px); z-index: 20;
+  position: fixed; left: 12px; right: 12px; bottom: max(12px, calc(var(--safe-bottom) + 4px)); z-index: 20;
   max-width: 536px; margin: 0 auto;
   background: var(--bar); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   border: 1px solid var(--line); font-size: 14px;

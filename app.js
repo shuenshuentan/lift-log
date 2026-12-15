@@ -551,7 +551,7 @@ function viewToday() {
     <span class="row-meta">${relDay(w.end || w.start)} · ${minutes((w.end || w.start) - w.start)}${w.prs ? ` · <span class="hand">${w.prs} PR${w.prs > 1 ? 's' : ''}!</span>` : ''}</span></a>`).join('');
 
   return `
-    ${topline('Lift Log', new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))}
+    ${topline('Lift Log', `<a href="#/settings" class="settings-link">${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · Settings</a>`)}
     ${sentence(parts)}
     <div class="week" aria-label="This week, Monday to Sunday">${week}</div>
     ${frame}
@@ -569,7 +569,7 @@ function viewRoutines() {
   const lastDone = (rid) => { const w = [...db.workouts].reverse().find((x) => x.routineId === rid); return w ? 'last ' + relDay(w.end || w.start) : 'not done yet'; };
   caption = { title: `${db.routines.length} routine${db.routines.length === 1 ? '' : 's'}`, sub: next ? `${esc(next.name)} is next` : '', pill: { label: 'New', href: '#/routine/new' } };
   return `
-    ${topline('Routines', `${db.routines.length} saved`)}
+    ${topline('<a href="#/today">← Today</a>', `${db.routines.length} saved`)}
     ${sentence(db.routines.length ? [['You have ', 0], [`${db.routines.length} routine${db.routines.length === 1 ? '' : 's'}. `, 1], ...(next ? [[next.name, 1], [' is next.', 0]] : [])] : [['No routines yet. ', 1], ['Build one below.', 0]])}
     ${PLANS.filter((p) => !(db.plans || []).includes(p.id)).map((p) => {
       const hasSamples = db.routines.some((r) => SAMPLE_NAMES.includes(r.name));
@@ -582,7 +582,7 @@ function viewRoutines() {
         <button class="text-link" data-action="skip-plan" data-id="${p.id}">Not now</button>
       </div>`;
     }).join('')}
-    ${folders.length > 2 ? `<p class="commas">${folders.map((f) => `<button class="${f === routineFilter ? 'on' : ''}" data-action="filter" data-folder="${esc(f)}">${esc(f)}</button>`).join(', ')}</p>` : ''}
+    ${folders.length > 2 ? `<div class="chips" role="group" aria-label="Folders">${folders.map((f) => `<button class="chip ${f === routineFilter ? 'on' : ''}" aria-pressed="${f === routineFilter}" data-action="filter" data-folder="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
     <div class="rows">${list.map((r) => {
       const ready = routineReadiness(r, rec);
       return `<div class="routine">
@@ -642,7 +642,7 @@ function viewRoutineEdit(id) {
           <button class="unit-btn" data-action="reps-unit" data-i="${i}" aria-label="Change what the number counts">${REP_UNITS.find(([u]) => u === splitReps(e.reps).u)[1]}</button>
           <label><input class="line-input" inputmode="numeric" pattern="[0-9]*" data-ex="${i}" data-key="rest" value="${esc(e.rest)}"> s rest</label>
         </div>
-        <p class="commas small ex-flags"><button class="${e.bw ? 'on' : ''}" data-action="ex-flag" data-i="${i}" data-flag="bw">bodyweight</button>, <button class="${e.circuit ? 'on' : ''}" data-action="ex-flag" data-i="${i}" data-flag="circuit">part of a circuit</button></p>
+        <div class="chips ex-flags"><button class="chip small ${e.bw ? 'on' : ''}" aria-pressed="${!!e.bw}" data-action="ex-flag" data-i="${i}" data-flag="bw">${e.bw ? '✓ ' : ''}Bodyweight</button><button class="chip small ${e.circuit ? 'on' : ''}" aria-pressed="${!!e.circuit}" data-action="ex-flag" data-i="${i}" data-flag="circuit">${e.circuit ? '✓ ' : ''}Part of a circuit</button></div>
         ${musclePicker(e.name, i)}
       </div>`).join('')}
     </section>
@@ -699,7 +699,7 @@ function restPanel(a) {
     <div class="rest-top"><span>${over ? 'Rest over' : 'Resting'}</span><span>${over ? 'go when you’re ready' : 'next set below'}</span></div>
     <div class="rest-big num" data-restbig>${over ? 'Go.' : clock(left)}</div>
     <div class="rest-bar"><i data-restbar style="width:${(frac * 100).toFixed(1)}%"></i></div>
-    <p class="commas">${over ? '' : '<button data-action="rest-adj" data-d="-15">−15s</button>, <button data-action="rest-adj" data-d="15">+15s</button>, '}<button data-action="rest-skip">${over ? 'close' : 'skip rest'}</button></p>
+    <div class="chips">${over ? '' : '<button class="chip" data-action="rest-adj" data-d="-15">−15s</button><button class="chip" data-action="rest-adj" data-d="15">+15s</button>'}<button class="chip ${over ? 'on' : ''}" data-action="rest-skip">${over ? 'Close' : 'Skip rest'}</button></div>
   </div>`;
 }
 function viewWorkout() {
@@ -728,7 +728,8 @@ function viewWorkout() {
     focus = button('Finish workout', 'data-action="finish"');
   }
   return `
-    ${topline(esc(a.name), `<span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length} of ${total} sets`)}
+    ${topline(`<a href="#/today">← Today</a>`, `<span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length} of ${total} sets`)}
+    <div class="wk-name">${esc(a.name)}</div>
     ${sentence(parts, 'mid')}
     ${cur && nameDetail(a.exercises[cur.ei].name) ? `<p class="note ink-note">${esc(cap(nameDetail(a.exercises[cur.ei].name)))}.</p>` : ''}
     ${a.note && cur && a.exercises[cur.ei].circuit ? `<p class="note">${esc(a.note)}</p>` : ''}
@@ -747,15 +748,18 @@ function viewWorkout() {
             <button class="tick" data-action="toggle-set" data-ei="${ei}" data-si="${si}" aria-label="Set ${si + 1} ${s.done ? 'done, tap to undo' : 'not done'}" aria-pressed="${s.done}">${s.done ? penTick() : '<span class="tick-box"></span>'}</button>
           </div>`;
         }).join('')}
-        <p class="commas small"><button data-action="add-set" data-ei="${ei}">add a set</button>${e.sets.length > 1 ? `, <button data-action="remove-set" data-ei="${ei}">remove the last one</button>` : ''}</p>
+        <div class="chips set-actions"><button class="chip small" data-action="add-set" data-ei="${ei}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Add a set</button>${e.sets.length > 1 ? `<button class="chip small" data-action="remove-set" data-ei="${ei}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg> Remove last set</button>` : ''}</div>
       </section>`;
     }).join('')}
     <div class="add-ex">
       <input id="new-ex" class="line-input" placeholder="Add an exercise…" list="exnames2" autocomplete="off" aria-label="Exercise name">
-      <button class="go" data-action="w-ex-add">Add ${ARROW}</button>
+      <button class="chip on" data-action="w-ex-add">${'<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'} Add</button>
       <datalist id="exnames2">${exerciseNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
     </div>
-    <p class="commas small"><button data-action="finish">Finish</button>, <a href="#/today">minimise</a>, <button class="danger" data-action="discard">discard workout</button></p>`;
+    <div class="end-actions">
+      ${button('Finish workout', 'data-action="finish"')}
+      <div class="chips"><a class="chip" href="#/today">Minimise</a><button class="chip danger" data-action="discard">Discard workout</button></div>
+    </div>`;
 }
 
 let progressExercise = null;
@@ -812,10 +816,10 @@ function viewProgress() {
   const ranges = [[30, '1 month'], [90, '3 months'], [365, 'a year'], [0, 'all time']];
   caption = { title: esc(progressExercise), sub: `${r5(latest.best)} ${unit()} estimated max`, pill: null };
   return `
-    <div class="topline"><label class="picker"><select data-action="pick-exercise" aria-label="Exercise">${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${icon.down}</label><span>${sessions.length} session${sessions.length === 1 ? '' : 's'}</span></div>
+    <div class="topline"><a href="#/today" class="back-link">← Today</a><label class="picker"><select data-action="pick-exercise" aria-label="Exercise">${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${icon.down}</label><span>${sessions.length} session${sessions.length === 1 ? '' : 's'}</span></div>
     ${sentence(parts, 'mid')}
     <div class="frame chart-frame">${chart}</div>
-    <p class="commas small">Showing ${ranges.map(([d, l]) => `<button class="${d === progressRange ? 'on' : ''}" data-action="range" data-d="${d}">${l}</button>`).join(', ')}</p>
+    <div class="chips" role="group" aria-label="Time range">${ranges.map(([d, l]) => `<button class="chip small ${d === progressRange ? 'on' : ''}" aria-pressed="${d === progressRange}" data-action="range" data-d="${d}">${cap(l)}</button>`).join('')}</div>
     <section><div class="label">Bests</div><div class="rows">
       <div class="row"><span class="row-main">Heaviest</span><span class="row-meta">${fmt(heaviest.heavy)} ${unit()} · ${dateShort(heaviest.date)}</span></div>
       <div class="row"><span class="row-main">Best set</span><span class="row-meta">${fmt(num(best.bestSet.kg))} × ${fmt(num(best.bestSet.reps))} · ${dateShort(best.date)}</span></div>
@@ -852,7 +856,7 @@ function viewRecovery() {
     : { title: 'All recovered', sub: 'train whatever you like', pill: suggestions[0] ? { label: `${suggestions[0].r.name} →`, attrs: `data-action="start" data-id="${suggestions[0].r.id}"` } : null };
 
   return `
-    ${topline('Body', `${recovering.length} of ${rec.length} muscles recovering`)}
+    ${topline('<a href="#/today">← Today</a>', `${recovering.length} of ${rec.length} muscles recovering`)}
     ${sentence(parts, 'mid')}
     <div class="frame body-frame">
       <div class="frame-head"><span>Front</span><span>Back</span></div>
@@ -876,7 +880,7 @@ function viewHistory(id) {
     ${sentence([[w.name + ', ', 1], [new Date(t).toLocaleDateString('en-GB', { weekday: 'long' }) + '. ', 0], [minutes(t - w.start) + ' ', 1], ['and ', 0], [`${fmt(Math.round(volume(w)))} ${unit()}`, 1], [w.prs ? ` lifted, with ${w.prs} new best${w.prs > 1 ? 's' : ''}.` : ' lifted.', 0]], 'mid')}
     ${w.exercises.map((e) => `<section class="wk-ex"><div class="wk-ex-head"><span class="ink">${esc(shortName(e.name))}</span><span class="soft">${esc(nameDetail(e.name))}</span></div>
       ${e.sets.map((s, i) => `<div class="set done"><span class="set-main"><span class="set-n">${i + 1}</span><span>${kgText(s.kg) ? `${kgText(s.kg)} ${unit()} × ${esc(repsText(s.reps))}` : esc(repsWord(repsText(s.reps)))}</span></span><span class="tick">${penTick()}</span></div>`).join('')}</section>`).join('')}
-    <p class="commas small"><button class="danger" data-action="delete-workout" data-id="${w.id}">Delete this workout</button></p>`;
+    <div class="chips"><button class="chip danger" data-action="delete-workout" data-id="${w.id}">Delete this workout</button></div>`;
 }
 
 function viewSettings() {
@@ -885,7 +889,7 @@ function viewSettings() {
   return `
     ${topline('<a href="#/today">← Today</a>', 'Settings')}
     ${sentence([['Settings. ', 1], [`Your data lives only on this phone: ${db.workouts.length} workouts, about ${kb} KB.`, 0]], 'mid')}
-    <section><div class="label">Weights in</div><p class="commas">${['kg', 'lb'].map((u) => `<button class="${unit() === u ? 'on' : ''}" data-action="unit" data-u="${u}">${u}</button>`).join(', ')}</p>
+    <section><div class="label">Weights in</div><div class="chips" role="group" aria-label="Weight unit">${['kg', 'lb'].map((u) => `<button class="chip ${unit() === u ? 'on' : ''}" aria-pressed="${unit() === u}" data-action="unit" data-u="${u}">${u}</button>`).join('')}</div>
       <p class="note">Changes the label only. Numbers you’ve already logged aren’t converted.</p></section>
     <section><div class="label">Backup</div>
       <p class="note">Export a copy now and then, for example to Files or iCloud Drive. iOS can clear website data for apps you don’t open for a long time.</p>
@@ -893,7 +897,7 @@ function viewSettings() {
       <label class="pill ghost" for="import-file"><span>Import a backup</span>${ARROW}</label>
       <input id="import-file" type="file" accept="application/json,.json" class="hidden" data-action="import"></section>
     <section><div class="label">On your iPhone</div><p class="note">In Safari, tap Share, then Add to Home Screen. Lift Log then opens full screen and works offline.</p></section>
-    <p class="commas small"><button class="danger" data-action="reset">Erase all data</button></p>`;
+    <div class="chips"><button class="chip danger" data-action="reset">Erase all data</button></div>`;
 }
 
 /* ---------- router ---------- */
