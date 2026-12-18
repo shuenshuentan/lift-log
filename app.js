@@ -961,7 +961,7 @@ function viewSettings() {
         <li>Tap <b>+</b> to make a new shortcut and name it exactly <b>${SHORTCUT_NAME}</b>.</li>
         <li>Add <b>Get Dictionary from Input</b> and set it to use <b>Shortcut Input</b>.</li>
         <li>Add <b>Get Dictionary Value</b>: get the value for <b>minutesAgo</b> in <b>Dictionary</b>.</li>
-        <li>Add <b>Adjust Date</b>: subtract that <b>Dictionary Value</b> in <b>minutes</b> from <b>Current Date</b>. This is when the workout started.</li>
+        <li>Add <b>Adjust Date</b>. It reads “Add 0 seconds to Date”. Tap <b>Add</b> and pick <b>Subtract</b>. Tap <b>0</b>, then tap <b>Dictionary Value</b> in the bar above the keyboard. Tap <b>seconds</b> and pick <b>minutes</b>. Tap <b>Date</b> and pick <b>Current Date</b>. It should now read “Subtract Dictionary Value minutes from Current Date”, which is when the workout started.</li>
         <li>Add <b>Get Dictionary Value</b> twice more, for <b>minutes</b> and for <b>calories</b>. Point each one at the <b>Dictionary</b> from step 2.</li>
         <li>Add <b>Log Workout</b>. Type: <b>Traditional Strength Training</b>. Start date: <b>Adjusted Date</b>. Duration: the <b>minutes</b> value, in minutes. Calories: the <b>calories</b> value. Distance: <b>0</b>. Fill in every field, or Health refuses it.</li>
       </ol>
