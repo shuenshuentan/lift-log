@@ -276,6 +276,45 @@ function setLabel(e, s) {
   if (!reps) return 'not set yet';
   return esc(repsWord(reps)) + (e.bw ? ', bodyweight' : '');
 }
+/* ---------- calories and Apple Health ---------- */
+// Estimated with the MET method: active kcal ≈ (MET − 1) × body weight in kg × hours.
+// The "− 1" leaves out what you'd burn sitting still, which matches Apple Health's "active energy".
+// MET 5 sits between moderate (3.5) and vigorous (6) weight training; circuits count as 8.
+const MET_STRENGTH = 5, MET_CIRCUIT = 8;
+const SHORTCUT_NAME = 'Lift Log to Health';
+function bodyKg() {
+  const b = num(db.settings.bodyWeight);
+  if (!b || b <= 0) return null;
+  return db.settings.bodyUnit === 'lb' ? b * 0.45359237 : b;
+}
+function isCircuitEx(w, e) {
+  if (e.circuit != null) return !!e.circuit;
+  const r = db.routines.find((x) => x.id === w.routineId);
+  const re = r && r.exercises.find((x) => x.name === e.name);
+  return !!(re && re.circuit);
+}
+function workoutCalories(w) {
+  const kg = bodyKg(); if (!kg) return null;
+  const hours = Math.min(4 * 3600000, Math.max(0, (w.end || w.start) - w.start)) / 3600000;
+  const flags = w.exercises.flatMap((e) => e.sets.map(() => isCircuitEx(w, e)));
+  const circuitShare = flags.length ? flags.filter(Boolean).length / flags.length : 0;
+  const met = MET_STRENGTH + (MET_CIRCUIT - MET_STRENGTH) * circuitShare;
+  return Math.round((met - 1) * kg * hours);
+}
+// Opens the Shortcuts app and runs the "Lift Log to Health" shortcut with this workout as text.
+function healthUrl(w) {
+  const end = w.end || w.start;
+  const data = {
+    name: w.name,
+    minutes: Math.max(1, Math.round((end - w.start) / 60000)),
+    minutesAgo: Math.max(0, Math.round((Date.now() - w.start) / 60000)),
+    calories: workoutCalories(w) || 0,
+    start: new Date(w.start).toISOString()
+  };
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(JSON.stringify(data))}`;
+}
+const weightField = (where) => `<label class="weight-field"><input class="line-input" inputmode="decimal" data-setting="bodyWeight" data-where="${where}" value="${esc(db.settings.bodyWeight || '')}" placeholder="0" aria-label="Your body weight in ${unit()}"><span>${esc(db.settings.bodyWeight ? db.settings.bodyUnit || unit() : unit())}</span></label>`;
+
 function finishWorkout() {
   const a = db.active; if (!a) return;
   const anyDone = a.exercises.some((e) => e.sets.some((s) => s.done));
@@ -295,7 +334,7 @@ function finishWorkout() {
   const w = {
     id: a.id, routineId: a.routineId, name: a.name, start: a.start, end: Date.now(), prs,
     exercises: a.exercises
-      .map((e) => ({ name: e.name, sets: e.sets.filter((s) => s.done).map((s) => ({ kg: s.kg, reps: s.reps, done: true })) }))
+      .map((e) => ({ name: e.name, ...(e.circuit ? { circuit: true } : {}), sets: e.sets.filter((s) => s.done).map((s) => ({ kg: s.kg, reps: s.reps, done: true })) }))
       .filter((e) => e.sets.length)
   };
   db.workouts.push(w);
@@ -558,7 +597,7 @@ function viewToday() {
 
   const recent = [...db.workouts].reverse().slice(0, 4).map((w) => `
     <a class="row" href="#/history/${w.id}"><span class="row-main">${esc(w.name)}</span>
-    <span class="row-meta">${relDay(w.end || w.start)} · ${minutes((w.end || w.start) - w.start)}${w.prs ? ` · <span class="hand">${w.prs} PR${w.prs > 1 ? 's' : ''}!</span>` : ''}</span></a>`).join('');
+    <span class="row-meta">${relDay(w.end || w.start)} · ${minutes((w.end || w.start) - w.start)}${workoutCalories(w) != null ? ` · ${workoutCalories(w)} kcal` : ''}${w.prs ? ` · <span class="hand">${w.prs} PR${w.prs > 1 ? 's' : ''}!</span>` : ''}</span></a>`).join('');
 
   return `
     ${topline('Lift Log', `<a href="#/settings" class="settings-link">${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · Settings</a>`)}
@@ -888,9 +927,22 @@ function viewHistory(id) {
   return `
     ${topline('<a href="#/today">← Today</a>', dateLong(t))}
     ${sentence([[w.name + ', ', 1], [new Date(t).toLocaleDateString('en-GB', { weekday: 'long' }) + '. ', 0], [minutes(t - w.start) + ' ', 1], ['and ', 0], [`${fmt(Math.round(volume(w)))} ${unit()}`, 1], [w.prs ? ` lifted, with ${w.prs} new best${w.prs > 1 ? 's' : ''}.` : ' lifted.', 0]], 'mid')}
+    ${healthSection(w)}
     ${w.exercises.map((e) => `<section class="wk-ex"><div class="wk-ex-head"><span class="ink">${esc(shortName(e.name))}</span><span class="soft">${esc(nameDetail(e.name))}</span></div>
       ${e.sets.map((s, i) => `<div class="set done"><span class="set-main"><span class="set-n">${i + 1}</span><span>${kgText(s.kg) ? `${kgText(s.kg)} ${unit()} × ${esc(repsText(s.reps))}` : esc(repsWord(repsText(s.reps)))}</span></span><span class="tick">${penTick()}</span></div>`).join('')}</section>`).join('')}
     <div class="chips"><button class="chip danger" data-action="delete-workout" data-id="${w.id}">Delete this workout</button></div>`;
+}
+
+function healthSection(w) {
+  const kcal = workoutCalories(w);
+  if (kcal == null) return `<section class="health"><div class="label">Calories</div>
+    <p class="note">Add your body weight to see roughly how many calories this burned. It stays on this phone.</p>
+    ${weightField('history')}</section>`;
+  return `<section class="health"><div class="label">Calories, estimated</div>
+    <p class="kcal"><span class="ink">≈ ${kcal}</span> <span class="soft">kcal active</span></p>
+    <p class="note">Worked out from your body weight (${esc(db.settings.bodyWeight)} ${esc(db.settings.bodyUnit || unit())}), the workout’s length and its type. It’s a rough guide, not what a watch would measure.</p>
+    ${button(w.health ? 'Log to Apple Health again' : 'Log to Apple Health', `data-action="health" data-id="${w.id}"`, w.health ? 'ghost' : '')}
+    <p class="note">${w.health ? `Sent to Health ${['today', 'yesterday'].includes(relDay(w.health)) ? relDay(w.health) : 'on ' + relDay(w.health)}. ` : ''}Needs the “${SHORTCUT_NAME}” shortcut. <a class="link" href="#/settings">Set it up in Settings</a>.</p></section>`;
 }
 
 function viewSettings() {
@@ -901,6 +953,19 @@ function viewSettings() {
     ${sentence([['Settings. ', 1], [`Your data lives only on this phone: ${db.workouts.length} workouts, about ${kb} KB.`, 0]], 'mid')}
     <section><div class="label">Weights in</div><div class="chips" role="group" aria-label="Weight unit">${['kg', 'lb'].map((u) => `<button class="chip ${unit() === u ? 'on' : ''}" aria-pressed="${unit() === u}" data-action="unit" data-u="${u}">${u}</button>`).join('')}</div>
       <p class="note">Changes the label only. Numbers you’ve already logged aren’t converted.</p></section>
+    <section><div class="label">Your body weight</div>${weightField('settings')}
+      <p class="note">Used only to estimate calories burned. Update it now and then.</p></section>
+    <section id="health-setup"><div class="label">Apple Health</div>
+      <p class="note">A website can’t write to Health by itself, so Lift Log hands each workout to a shortcut that logs it. Set it up once in the Shortcuts app:</p>
+      <ol class="steps">
+        <li>Tap <b>+</b> to make a new shortcut and name it exactly <b>${SHORTCUT_NAME}</b>.</li>
+        <li>Add <b>Get Dictionary from Input</b> and set it to use <b>Shortcut Input</b>.</li>
+        <li>Add <b>Get Dictionary Value</b>: get the value for <b>minutesAgo</b> in <b>Dictionary</b>.</li>
+        <li>Add <b>Adjust Date</b>: subtract that <b>Dictionary Value</b> in <b>minutes</b> from <b>Current Date</b>. This is when the workout started.</li>
+        <li>Add <b>Get Dictionary Value</b> twice more, for <b>minutes</b> and for <b>calories</b>. Point each one at the <b>Dictionary</b> from step 2.</li>
+        <li>Add <b>Log Workout</b>. Type: <b>Traditional Strength Training</b>. Start date: <b>Adjusted Date</b>. Duration: the <b>minutes</b> value, in minutes. Calories: the <b>calories</b> value. Distance: <b>0</b>. Fill in every field, or Health refuses it.</li>
+      </ol>
+      <p class="note">Then open a finished workout and tap <b>Log to Apple Health</b>. The first time, allow Shortcuts to write to Health. If it says the shortcut has no input, tap the <b>ⓘ</b> in the shortcut and turn on <b>Show in Share Sheet</b> with <b>Text</b> as the input.</p></section>
     <section><div class="label">Backup</div>
       <p class="note">Export a copy now and then, for example to Files or iCloud Drive. iOS can clear website data for apps you don’t open for a long time.</p>
       ${button('Export backup', 'data-action="export"')}
@@ -1071,6 +1136,14 @@ document.addEventListener('click', (ev) => {
       if (confirm('Delete this workout from your history?')) { db.workouts = db.workouts.filter((w) => w.id !== t.dataset.id); save(); location.hash = '#/today'; }
       break;
     case 'unit': db.settings.unit = t.dataset.u; save(); rerender(); break;
+    case 'health': {
+      const w = db.workouts.find((x) => x.id === t.dataset.id); if (!w) break;
+      if (workoutCalories(w) == null) { toast('Add your body weight first'); break; }
+      w.health = Date.now(); save();
+      location.href = healthUrl(w);
+      setTimeout(rerender, 800);
+      break;
+    }
     case 'export': exportData(); break;
     case 'reset':
       if (confirm('Erase all routines and workouts on this phone? This cannot be undone.') && confirm('Really erase everything?')) {
@@ -1082,6 +1155,12 @@ document.addEventListener('click', (ev) => {
 
 document.addEventListener('input', (ev) => {
   const t = ev.target;
+  if (t.dataset.setting === 'bodyWeight') {
+    t.value = t.value.replace(/[^0-9.,]/g, '').slice(0, 6);
+    const v = num(t.value);
+    if (v) { db.settings.bodyWeight = fmt(v); db.settings.bodyUnit = unit(); } else delete db.settings.bodyWeight;
+    save(); return;
+  }
   if (t.dataset.draft && draft) { draft[t.dataset.draft] = t.value.replace(/\n/g, ' '); if (t.classList.contains('autosize')) autosize(t); return; }
   if (t.classList.contains('autosize')) autosize(t);
   if (t.dataset.ex !== undefined && draft) {
@@ -1109,10 +1188,11 @@ document.addEventListener('change', (ev) => {
   if (t.dataset.action === 'pick-exercise') { progressExercise = t.value; rerender(); }
   if (t.dataset.ex !== undefined && t.dataset.key === 'name' && draft) rerender();
   if (t.dataset.action === 'import' && t.files[0]) importData(t.files[0]);
+  if (t.dataset.setting === 'bodyWeight' && t.dataset.where === 'history' && bodyKg()) rerender();
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id === 'new-ex') { ev.preventDefault(); document.querySelector('[data-action="w-ex-add"]').click(); }
-  if (ev.key === 'Enter' && (ev.target.classList.contains('big-num') || ev.target.tagName === 'TEXTAREA')) { ev.preventDefault(); ev.target.blur(); }
+  if (ev.key === 'Enter' && (ev.target.classList.contains('big-num') || ev.target.dataset.setting || ev.target.tagName === 'TEXTAREA')) { ev.preventDefault(); ev.target.blur(); }
 });
 
 /* ---------- backup ---------- */

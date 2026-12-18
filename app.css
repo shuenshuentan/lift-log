@@ -286,3 +286,12 @@ section { display: flex; flex-direction: column; gap: 6px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .pen path, path.pen { stroke-dashoffset: 0; }
 }
+/* calories and Apple Health */
+.health { gap: 10px; }
+.kcal { margin: 0; font-size: 44px; letter-spacing: -0.05em; line-height: 1; }
+.kcal .soft { font-size: 17px; letter-spacing: -0.01em; }
+.weight-field { display: inline-flex; align-items: baseline; gap: 8px; font-size: 17px; color: var(--muted); }
+.weight-field .line-input { width: 90px; font-size: 22px; color: var(--ink); }
+.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.steps b, .note b { color: var(--ink); font-weight: 500; }
+.note .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
