@@ -817,37 +817,94 @@ function viewWorkout() {
 
 let progressExercise = null;
 let progressRange = 90;
-/* ---------- weekly kg lifted ---------- */
 const mondayOf = (t) => { const d0 = startOfDay(t); return d0 - ((new Date(d0).getDay() + 6) % 7) * DAY; };
-function weeklyVolumeChart(weeks = 12) {
-  const thisMon = mondayOf(Date.now());
-  const bars = [];
-  for (let i = weeks - 1; i >= 0; i--) {
-    const m0 = new Date(thisMon); m0.setDate(m0.getDate() - i * 7); const start = m0.getTime();
-    const end = new Date(start); end.setDate(end.getDate() + 7);
-    const ws = db.workouts.filter((w) => w.start >= start && w.start < end.getTime());
-    bars.push({ start, kg: ws.reduce((t, w) => t + volume(w), 0), n: ws.length });
+
+/* ---------- overview: time, volume, sets, calories over a range ---------- */
+let ovRange = '7d', ovMetric = 'time';
+const OV_RANGES = [['7d', 'Last 7 days'], ['month', 'Last 30 days'], ['year', 'Last 12 months'], ['all', 'All time']];
+const OV_METRICS = [['time', 'Time'], ['volume', 'Volume'], ['sets', 'Sets'], ['kcal', 'Calories']];
+const hm = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+function rangeBuckets(range, now = Date.now()) {
+  const today0 = startOfDay(now), out = [];
+  if (range === '7d' || range === 'month') {
+    const n = range === '7d' ? 7 : 30;
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(today0); d.setDate(d.getDate() - i); const start = d.getTime(); d.setDate(d.getDate() + 1);
+      const lab = range === '7d' ? new Date(start).toLocaleDateString('en-GB', { weekday: 'short' }) : String(new Date(start).getDate());
+      out.push({ start, end: d.getTime(), label: lab });
+    }
+  } else {
+    const first = db.workouts.length ? db.workouts.reduce((m, w) => Math.min(m, w.start), Infinity) : now;
+    const nowD = new Date(now);
+    let y = nowD.getFullYear(), m = nowD.getMonth() - 11;
+    if (range === 'all') { const f = new Date(first); y = f.getFullYear(); m = f.getMonth(); }
+    for (let d = new Date(y, m, 1); d.getTime() <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      const start = d.getTime(), end = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+      out.push({ start, end, label: d.toLocaleDateString('en-GB', { month: 'narrow' }) });
+    }
   }
-  if (!bars.some((b) => b.kg)) return '';
-  const W = 330, H = 120, gap = 6, bw = (W - gap * (weeks - 1)) / weeks;
-  const max = Math.max(...bars.map((b) => b.kg));
-  const top = bars.reduce((m, b) => (b.kg > m.kg ? b : m), bars[0]);
-  const cur = bars[bars.length - 1];
-  const rects = bars.map((b, i) => {
-    const h = b.kg ? Math.max(3, (b.kg / max) * H) : 0, x = i * (bw + gap);
-    const label = `Week of ${dateShort(b.start)}: ${fmt(Math.round(b.kg))} ${unit()}, ${b.n} workout${b.n === 1 ? '' : 's'}`;
-    return `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="vbar ${i === bars.length - 1 ? 'now' : ''}"><title>${label}</title></rect>`;
+  return out;
+}
+function statsFor(ws) {
+  let kcalMissing = false;
+  const kcal = ws.reduce((t, w) => { const k = workoutCalories(w); if (k == null) kcalMissing = true; return t + (k || 0); }, 0);
+  return {
+    n: ws.length,
+    time: ws.reduce((t, w) => t + Math.max(0, (w.end || w.start) - w.start), 0),
+    volume: ws.reduce((t, w) => t + volume(w), 0),
+    sets: ws.reduce((t, w) => t + doneSets(w).length, 0),
+    reps: ws.reduce((t, w) => t + doneSets(w).reduce((r, x) => r + (/sec/.test(x.reps) ? 0 : num(x.reps) || 0), 0), 0),
+    kcal, kcalMissing
+  };
+}
+function metricText(metric, v) {
+  if (metric === 'time') return hm(v);
+  if (metric === 'volume') return `${fmt(Math.round(v))} ${unit()}`;
+  if (metric === 'kcal') return `${fmt(Math.round(v))} kcal`;
+  return fmt(Math.round(v));
+}
+function overview() {
+  const buckets = rangeBuckets(ovRange);
+  const from = buckets[0].start, to = buckets[buckets.length - 1].end;
+  const inRange = db.workouts.filter((w) => w.start >= from && w.start < to);
+  buckets.forEach((b) => { b.st = statsFor(inRange.filter((w) => w.start >= b.start && w.start < b.end)); b.v = b.st[ovMetric]; });
+  const tot = statsFor(inRange);
+  // the same length of time just before, for a comparison
+  const len = to - from, prev = statsFor(db.workouts.filter((w) => w.start >= from - len && w.start < from));
+  const W = 330, H = 130, n = buckets.length, gap = n > 14 ? 2 : 6, bw = (W - gap * (n - 1)) / n;
+  const max = Math.max(1, ...buckets.map((b) => b.v));
+  const active = buckets.filter((b) => b.v > 0);
+  const avg = active.length ? active.reduce((t, b) => t + b.v, 0) / active.length : 0;
+  const every = n > 14 ? Math.ceil(n / 7) : 1;
+  const bars = buckets.map((b, i) => {
+    const h = b.v ? Math.max(3, (b.v / max) * H) : 0, x = i * (bw + gap);
+    const lab = i % every === 0 || i === n - 1 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H + 16}" text-anchor="middle" class="mlabel">${esc(b.label)}</text>` : '';
+    return `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="vbar ${b.v === max && b.v ? 'now' : ''}"><title>${esc(b.label)}: ${metricText(ovMetric, b.v)}</title></rect>${lab}`;
   }).join('');
-  const ti = bars.indexOf(top), tx = ti * (bw + gap) + bw / 2, ty = H - (top.kg / max) * H;
-  const avg = bars.slice(0, -1).filter((b) => b.kg).reduce((t, b, _, a) => t + b.kg / a.length, 0);
-  return `<div class="frame chart-frame vol-frame">
-    <div class="frame-head"><span>Kg lifted per week</span><span>${fmt(Math.round(cur.kg))} ${unit()} this week</span></div>
-    <svg class="chart" viewBox="-4 -48 338 178" role="img" aria-label="Kilograms lifted per week for the last ${weeks} weeks">
-      <path d="M0 ${H}H${W}" class="axis-line"/>${rects}
-      <path class="pen" pathLength="1" d="${penCircle(tx, ty - 12, 16, 9, 7)}"/>
-      <text x="${Math.min(W - 4, Math.max(4, tx)).toFixed(1)}" y="${(ty - 26).toFixed(1)}" text-anchor="${tx > W - 60 ? 'end' : tx < 60 ? 'start' : 'middle'}" class="pen-note">${fmt(Math.round(top.kg / 100) / 10)}k</text>
-    </svg>
-    <div class="axis"><span>${dateShort(bars[0].start)}</span><span>${avg ? `avg ${fmt(Math.round(avg))} ${unit()}` : ''}</span><span>this week</span></div></div>`;
+  const ay = H - (avg / max) * H;
+  const rangeLabel = ovRange === 'all' ? `since ${dateShort(inRange.length ? Math.min(...inRange.map((w) => w.start)) : from)}` : `${dateShort(from)} – ${dateShort(to - 1)}`;
+  const label = OV_METRICS.find((m) => m[0] === ovMetric)[1];
+  const delta = (k) => { if (ovRange === 'all' || !prev[k]) return ''; const d = Math.round((tot[k] - prev[k]) / prev[k] * 100); return `<span class="tile-d">${d > 0 ? '+' : ''}${d}% vs before</span>`; };
+  const tile = (k, l, v) => `<div class="tile"><span class="tile-l">${l}</span><span class="tile-n">${v}</span>${delta(k)}</div>`;
+  return `
+    <div class="chips seg" role="group" aria-label="Range">${OV_RANGES.map(([k, l]) => `<button class="chip small ${k === ovRange ? 'on' : ''}" aria-pressed="${k === ovRange}" data-action="ov-range" data-k="${k}">${k === '7d' ? '7 days' : k === 'month' ? 'Month' : k === 'year' ? 'Year' : 'All time'}</button>`).join('')}</div>
+    <div class="frame chart-frame ov-frame">
+      <div class="ov-head"><span class="tile-l">Total ${label.toLowerCase()}</span><span class="ov-total">${metricText(ovMetric, tot[ovMetric])}</span><span class="tile-l">${rangeLabel}</span></div>
+      <svg class="chart" viewBox="-4 -6 338 160" role="img" aria-label="${label} per ${n > 31 || ovRange === 'year' || ovRange === 'all' ? 'month' : 'day'}">
+        <path d="M0 ${H}H${W}" class="axis-line"/>${bars}
+        ${avg ? `<path d="M0 ${ay.toFixed(1)}H${W}" class="avg-line"/><text x="${W}" y="${(ay - 5).toFixed(1)}" text-anchor="end" class="mlabel">avg ${metricText(ovMetric, avg)}</text>` : ''}
+      </svg>
+      <div class="chips seg" role="group" aria-label="Measure">${OV_METRICS.map(([k, l]) => `<button class="chip small ${k === ovMetric ? 'on' : ''}" aria-pressed="${k === ovMetric}" data-action="ov-metric" data-k="${k}">${l}</button>`).join('')}</div>
+      ${ovMetric === 'kcal' && tot.kcalMissing ? `<p class="note">Some workouts have no calories yet. <a class="link" href="#/settings">Add your body weight</a> to estimate them.</p>` : ''}
+    </div>
+    <div class="tiles">
+      ${tile('n', 'Workouts', fmt(tot.n))}
+      ${tile('time', 'Time', hm(tot.time))}
+      ${tile('volume', 'Volume', `${fmt(Math.round(tot.volume))} ${unit()}`)}
+      ${tile('sets', 'Sets', fmt(tot.sets))}
+      ${tile('reps', 'Reps', fmt(Math.round(tot.reps)))}
+      ${tile('kcal', 'Calories', `${fmt(Math.round(tot.kcal))} kcal`)}
+    </div>`;
 }
 
 /* ---------- year in review ---------- */
@@ -952,7 +1009,7 @@ function viewProgress() {
   const first = sessions[0] || latest;
   const delta = latest.best - first.best;
   const best = all.reduce((m, s) => (s.best > m.best ? s : m), all[0]);
-  const latestIsBest = latest === best && all.length > 1;
+  const latestIsBest = latest === best && all.length > 1 && sessions.length > 1;
   const r5 = (v) => fmt(Math.round(v * 2) / 2);
   const weeks = Math.max(1, Math.round((latest.date - first.date) / (7 * DAY)));
   const span = sessions.length > 1 ? (weeks <= 1 ? 'in a week' : `in ${weeks} weeks`) : '';
@@ -985,12 +1042,16 @@ function viewProgress() {
   const heaviest = all.reduce((m, s) => (s.heavy > m.heavy ? s : m), all[0]);
   const bestVol = all.reduce((m, s) => (s.vol > m.vol ? s : m), all[0]);
   const ranges = [[30, '1 month'], [90, '3 months'], [365, 'a year'], [0, 'all time']];
-  caption = { title: esc(progressExercise), sub: `${r5(latest.best)} ${unit()} estimated max`, pill: null };
+  caption = { title: 'Progress', sub: `${OV_RANGES.find((r) => r[0] === ovRange)[1].toLowerCase()}`, pill: null };
   return `
-    <div class="topline"><a href="#/today" class="back-link">← Today</a><label class="picker"><select data-action="pick-exercise" aria-label="Exercise">${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${icon.down}</label><span>${sessions.length} session${sessions.length === 1 ? '' : 's'}</span></div>
-    ${weeklyVolumeChart()}
+    ${topline('<a href="#/today" class="back-link">← Today</a>', 'Progress')}
+    ${sentence([['Progress. ', 1], [`${OV_RANGES.find((r) => r[0] === ovRange)[1]}, at a glance.`, 0]], 'mid')}
+    ${overview()}
     <a class="row year-link" href="#/year/${new Date().getFullYear()}"><span class="row-main">Your ${new Date().getFullYear()} in review</span><span class="row-meta">${ARROW}</span></a>
-    ${sentence(parts, 'mid')}
+    <section class="ex-section"><div class="label">By exercise</div>
+      <label class="picker ex-picker"><select data-action="pick-exercise" aria-label="Exercise">${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${icon.down}</label>
+      <span class="note">${all.length} session${all.length === 1 ? '' : 's'} logged</span></section>
+    ${sentence(parts, 'small')}
     <div class="frame chart-frame">${chart}</div>
     <div class="chips" role="group" aria-label="Time range">${ranges.map(([d, l]) => `<button class="chip small ${d === progressRange ? 'on' : ''}" aria-pressed="${d === progressRange}" data-action="range" data-d="${d}">${cap(l)}</button>`).join('')}</div>
     <section><div class="label">Bests</div><div class="rows">
@@ -1257,6 +1318,8 @@ document.addEventListener('click', (ev) => {
       }
       break;
     case 'range': progressRange = +t.dataset.d; rerender(); break;
+    case 'ov-range': ovRange = t.dataset.k; rerender(); break;
+    case 'ov-metric': ovMetric = t.dataset.k; rerender(); break;
     case 'delete-workout':
       if (confirm('Delete this workout from your history?')) { db.workouts = db.workouts.filter((w) => w.id !== t.dataset.id); save(); location.hash = '#/today'; }
       break;
