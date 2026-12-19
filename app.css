@@ -295,3 +295,10 @@ section { display: flex; flex-direction: column; gap: 6px; }
 .steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .steps b, .note b { color: var(--ink); font-weight: 500; }
 .note .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+/* keep long exercise names in the Progress picker from widening the page */
+.topline > * { min-width: 0; }
+.topline .picker { flex: 1 1 auto; justify-content: center; overflow: hidden; }
+.picker select { min-width: 0; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.topline > span:last-child { flex: none; }
+html, body { overflow-x: hidden; }
+.topline .back-link { white-space: nowrap; flex: none; }
