@@ -89,9 +89,11 @@ function exerciseNames() {
   return [...names].filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 // Most recent completed sets for an exercise (used for "Previous" column)
+// Names match ignoring case and any "(…)" detail, so "Lat pulldown (neutral)" finds "Lat pulldown"
+const sameExercise = (a, b) => a.toLowerCase() === b.toLowerCase() || shortName(a).toLowerCase() === shortName(b).toLowerCase();
 function lastPerformance(name) {
   for (let i = db.workouts.length - 1; i >= 0; i--) {
-    const e = db.workouts[i].exercises.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    const e = db.workouts[i].exercises.find((x) => sameExercise(x.name, name));
     if (e) { const s = e.sets.filter((x) => x.done); if (s.length) return s; }
   }
   return [];
@@ -100,7 +102,7 @@ function lastPerformance(name) {
 function exerciseSessions(name) {
   const out = [];
   db.workouts.forEach((w) => {
-    const e = w.exercises.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    const e = w.exercises.find((x) => sameExercise(x.name, name));
     if (!e) return;
     const sets = e.sets.filter((s) => s.done && num(s.kg) != null && num(s.reps));
     if (!sets.length) return;
@@ -294,6 +296,7 @@ function isCircuitEx(w, e) {
   return !!(re && re.circuit);
 }
 function workoutCalories(w) {
+  if (w.kcal != null) return w.kcal; // measured by another app (e.g. imported from Motra)
   const kg = bodyKg(); if (!kg) return null;
   const hours = Math.min(4 * 3600000, Math.max(0, (w.end || w.start) - w.start)) / 3600000;
   const flags = w.exercises.flatMap((e) => e.sets.map(() => isCircuitEx(w, e)));
@@ -938,9 +941,9 @@ function healthSection(w) {
   if (kcal == null) return `<section class="health"><div class="label">Calories</div>
     <p class="note">Add your body weight to see roughly how many calories this burned. It stays on this phone.</p>
     ${weightField('history')}</section>`;
-  return `<section class="health"><div class="label">Calories, estimated</div>
-    <p class="kcal"><span class="ink">≈ ${kcal}</span> <span class="soft">kcal active</span></p>
-    <p class="note">Worked out from your body weight (${esc(db.settings.bodyWeight)} ${esc(db.settings.bodyUnit || unit())}), the workout’s length and its type. It’s a rough guide, not what a watch would measure.</p>
+  return `<section class="health"><div class="label">Calories${w.kcal != null ? `, from ${esc(w.source || 'another app')}` : ', estimated'}</div>
+    <p class="kcal"><span class="ink">${w.kcal != null ? '' : '≈ '}${kcal}</span> <span class="soft">kcal active</span></p>
+    ${w.kcal != null ? '' : `<p class="note">Worked out from your body weight (${esc(db.settings.bodyWeight)} ${esc(db.settings.bodyUnit || unit())}), the workout’s length and its type. It’s a rough guide, not what a watch would measure.</p>`}
     ${button(w.health ? 'Log to Apple Health again' : 'Log to Apple Health', `data-action="health" data-id="${w.id}"`, w.health ? 'ghost' : '')}
     <p class="note">${w.health ? `Sent to Health ${['today', 'yesterday'].includes(relDay(w.health)) ? relDay(w.health) : 'on ' + relDay(w.health)}. ` : ''}Needs the “${SHORTCUT_NAME}” shortcut. <a class="link" href="#/settings">Set it up in Settings</a>.</p></section>`;
 }
@@ -969,7 +972,7 @@ function viewSettings() {
     <section><div class="label">Backup</div>
       <p class="note">Export a copy now and then, for example to Files or iCloud Drive. iOS can clear website data for apps you don’t open for a long time.</p>
       ${button('Export backup', 'data-action="export"')}
-      <label class="pill ghost" for="import-file"><span>Import a backup</span>${ARROW}</label>
+      <label class="pill ghost" for="import-file"><span>Import a backup or past workouts</span>${ARROW}</label>
       <input id="import-file" type="file" accept="application/json,.json" class="hidden" data-action="import"></section>
     <section><div class="label">On your iPhone</div><p class="note">In Safari, tap Share, then Add to Home Screen. Lift Log then opens full screen and works offline.</p></section>
     <div class="chips"><button class="chip danger" data-action="reset">Erase all data</button></div>`;
@@ -1208,11 +1211,26 @@ async function exportData() {
   document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+// Adds past workouts from another app without touching routines or anything already logged
+function mergeWorkouts(d) {
+  const have = new Set(db.workouts.map((w) => w.id));
+  const fresh = d.workouts.filter((w) => !have.has(w.id)).map((w) => {
+    const start = new Date(w.startLocal).getTime(), end = new Date(w.endLocal).getTime();
+    const out = { id: w.id, routineId: null, name: w.name, start, end: end > start ? end : start, prs: 0, source: d.source, exercises: w.exercises };
+    if (w.kcal != null) out.kcal = w.kcal;
+    return out;
+  }).filter((w) => Number.isFinite(w.start));
+  if (!fresh.length) { toast('Those workouts are already in your history'); return; }
+  if (!confirm(`Add ${fresh.length} past workouts from ${d.source || 'this file'} to your history? Your routines and anything you’ve logged here stay as they are.`)) return;
+  db.workouts = [...db.workouts, ...fresh].sort((a, b) => a.start - b.start);
+  save(); toast(`Added ${fresh.length} workouts`); location.hash = '#/today'; rerender();
+}
 function importData(file) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
       const d = JSON.parse(reader.result);
+      if (d && d.kind === 'liftlog-workouts' && Array.isArray(d.workouts)) { mergeWorkouts(d); return; }
       if (!d || !Array.isArray(d.routines) || !Array.isArray(d.workouts)) throw new Error('bad');
       if (!confirm(`Replace everything on this phone with this backup (${d.workouts.length} workouts, ${d.routines.length} routines)?`)) return;
       d.settings = d.settings || { unit: 'kg' };
