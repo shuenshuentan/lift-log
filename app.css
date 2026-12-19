@@ -302,3 +302,21 @@ section { display: flex; flex-direction: column; gap: 6px; }
 .topline > span:last-child { flex: none; }
 html, body { overflow-x: hidden; }
 .topline .back-link { white-space: nowrap; flex: none; }
+/* weekly volume + year in review */
+.vbar { fill: var(--soft); opacity: .45; }
+.vbar.now { fill: var(--ink); opacity: 1; }
+.chart .pen-note, .pen-note { font-family: var(--hand); font-size: 22px; fill: var(--ink); }
+.mlabel { font-size: 11px; fill: var(--muted); }
+.vol-frame .axis span:nth-child(2) { color: var(--ink); }
+.year-link { text-decoration: none; color: var(--ink); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.year-link .row-meta { display: inline-flex; }
+.yfun { margin: -6px 0 0; }
+.yfun .hand { font-size: 28px; }
+.ygrid { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.ystat { display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.ystat:nth-child(odd) { padding-right: 12px; border-right: 1px solid var(--line); }
+.ystat:nth-child(even) { padding-left: 16px; }
+.ystat-n { font-size: 40px; letter-spacing: -0.05em; line-height: 1; }
+.ystat-l { font-size: 13px; color: var(--muted); }
+.ybig { margin: 0; font-size: 26px; line-height: 1.08; letter-spacing: -0.04em; }
+.yrows .row-main { flex: none; } .yrows .row-meta { flex: 1; min-width: 0; }

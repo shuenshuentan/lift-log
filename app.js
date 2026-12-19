@@ -607,6 +607,7 @@ function viewToday() {
     ${sentence(parts)}
     <div class="week" aria-label="This week, Monday to Sunday">${week}</div>
     ${frame}
+    ${[11, 0].includes(new Date().getMonth()) && db.workouts.length ? (() => { const y = new Date().getMonth() === 11 ? new Date().getFullYear() : new Date().getFullYear() - 1; return `<a class="row year-link" href="#/year/${y}"><span class="row-main">Your ${y} in review</span><span class="row-meta">${ARROW}</span></a>`; })() : ''}
     ${recent ? `<section><div class="label">Recently</div><div class="rows">${recent}</div></section>` : ''}
     <footer class="signoff"><span>Simply a matter of showing up.</span><a href="#/settings">Settings</a></footer>`;
 }
@@ -816,6 +817,124 @@ function viewWorkout() {
 
 let progressExercise = null;
 let progressRange = 90;
+/* ---------- weekly kg lifted ---------- */
+const mondayOf = (t) => { const d0 = startOfDay(t); return d0 - ((new Date(d0).getDay() + 6) % 7) * DAY; };
+function weeklyVolumeChart(weeks = 12) {
+  const thisMon = mondayOf(Date.now());
+  const bars = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const m0 = new Date(thisMon); m0.setDate(m0.getDate() - i * 7); const start = m0.getTime();
+    const end = new Date(start); end.setDate(end.getDate() + 7);
+    const ws = db.workouts.filter((w) => w.start >= start && w.start < end.getTime());
+    bars.push({ start, kg: ws.reduce((t, w) => t + volume(w), 0), n: ws.length });
+  }
+  if (!bars.some((b) => b.kg)) return '';
+  const W = 330, H = 120, gap = 6, bw = (W - gap * (weeks - 1)) / weeks;
+  const max = Math.max(...bars.map((b) => b.kg));
+  const top = bars.reduce((m, b) => (b.kg > m.kg ? b : m), bars[0]);
+  const cur = bars[bars.length - 1];
+  const rects = bars.map((b, i) => {
+    const h = b.kg ? Math.max(3, (b.kg / max) * H) : 0, x = i * (bw + gap);
+    const label = `Week of ${dateShort(b.start)}: ${fmt(Math.round(b.kg))} ${unit()}, ${b.n} workout${b.n === 1 ? '' : 's'}`;
+    return `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="vbar ${i === bars.length - 1 ? 'now' : ''}"><title>${label}</title></rect>`;
+  }).join('');
+  const ti = bars.indexOf(top), tx = ti * (bw + gap) + bw / 2, ty = H - (top.kg / max) * H;
+  const avg = bars.slice(0, -1).filter((b) => b.kg).reduce((t, b, _, a) => t + b.kg / a.length, 0);
+  return `<div class="frame chart-frame vol-frame">
+    <div class="frame-head"><span>Kg lifted per week</span><span>${fmt(Math.round(cur.kg))} ${unit()} this week</span></div>
+    <svg class="chart" viewBox="-4 -48 338 178" role="img" aria-label="Kilograms lifted per week for the last ${weeks} weeks">
+      <path d="M0 ${H}H${W}" class="axis-line"/>${rects}
+      <path class="pen" pathLength="1" d="${penCircle(tx, ty - 12, 16, 9, 7)}"/>
+      <text x="${Math.min(W - 4, Math.max(4, tx)).toFixed(1)}" y="${(ty - 26).toFixed(1)}" text-anchor="${tx > W - 60 ? 'end' : tx < 60 ? 'start' : 'middle'}" class="pen-note">${fmt(Math.round(top.kg / 100) / 10)}k</text>
+    </svg>
+    <div class="axis"><span>${dateShort(bars[0].start)}</span><span>${avg ? `avg ${fmt(Math.round(avg))} ${unit()}` : ''}</span><span>this week</span></div></div>`;
+}
+
+/* ---------- year in review ---------- */
+function yearStats(year) {
+  const from = new Date(year, 0, 1).getTime(), to = new Date(year + 1, 0, 1).getTime();
+  const ws = db.workouts.filter((w) => w.start >= from && w.start < to);
+  if (!ws.length) return null;
+  const sets = ws.flatMap((w) => w.exercises.flatMap((e) => e.sets.filter((x) => x.done).map((x) => ({ ...x, name: e.name }))));
+  const kg = ws.reduce((t, w) => t + volume(w), 0);
+  const ms = ws.reduce((t, w) => t + Math.max(0, (w.end || w.start) - w.start), 0);
+  const reps = sets.reduce((t, x) => t + (/sec/.test(x.reps) ? 0 : num(x.reps) || 0), 0);
+  const count = (xs) => { const m = new Map(); xs.forEach((x) => m.set(x, (m.get(x) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
+  const routines = count(ws.map((w) => w.name));
+  const exercises = count(sets.map((x) => x.name));
+  const months = Array.from({ length: 12 }, (_, i) => ws.filter((w) => new Date(w.start).getMonth() === i).length);
+  const days = count(ws.map((w) => new Date(w.start).toLocaleDateString('en-GB', { weekday: 'long' })));
+  const early = ws.filter((w) => new Date(w.start).getHours() < 10).length / ws.length;
+  // longest run of weeks with at least one workout
+  const weekSet = new Set(ws.map((w) => mondayOf(w.start)));
+  let streak = 0, best = 0;
+  for (let m = mondayOf(from); m < to; ) { if (weekSet.has(m)) { streak++; best = Math.max(best, streak); } else streak = 0; const d = new Date(m); d.setDate(d.getDate() + 7); m = d.getTime(); }
+  // muscles: primary sets count 1, helpers 0.5
+  const mus = new Map();
+  sets.forEach((x) => { const m = musclesFor(x.name); m.p.forEach((k) => mus.set(k, (mus.get(k) || 0) + 1)); m.s.forEach((k) => mus.set(k, (mus.get(k) || 0) + 0.5)); });
+  const topMuscle = [...mus].sort((a, b) => b[1] - a[1])[0];
+  // personal bests set this year, and the most improved lift
+  let prs = 0, improved = null;
+  exerciseNames().forEach((n) => {
+    const ss = exerciseSessions(n);
+    let runBest = 0;
+    ss.forEach((x) => { if (x.date >= from && x.date < to && runBest && x.best > runBest + 0.01) prs++; runBest = Math.max(runBest, x.best); });
+    const inYear = ss.filter((x) => x.date >= from && x.date < to);
+    if (inYear.length >= 3 && inYear[0].best > 0) {
+      const a = inYear[0].best, b = Math.max(...inYear.slice(-3).map((x) => x.best)), pct = (b - a) / a;
+      if (b > a && (!improved || pct > improved.pct)) improved = { name: n, a, b, pct };
+    }
+  });
+  return { ws, kg, ms, sets: sets.length, reps, routines, exercises, months, days, early, best, topMuscle, prs, improved };
+}
+function viewYear(arg) {
+  const years = [...new Set(db.workouts.map((w) => new Date(w.start).getFullYear()))].sort();
+  const year = +arg || new Date().getFullYear();
+  const st = yearStats(year);
+  caption = { title: `${year} in review`, sub: st ? `${st.ws.length} workouts` : 'nothing logged', pill: null };
+  const yearChips = years.length > 1 ? `<div class="chips">${years.map((y) => `<a class="chip small ${y === year ? 'on' : ''}" href="#/year/${y}">${y}</a>`).join('')}</div>` : '';
+  if (!st) return `${topline('<a href="#/progress">← Progress</a>', String(year))}${sentence([[`Nothing logged in ${year} yet.`, 1]])}${yearChips}`;
+  const hours = Math.round(st.ms / 3600000);
+  const r5 = (v) => fmt(Math.round(v * 2) / 2);
+  const cars = st.kg / 1500;
+  const maxM = Math.max(...st.months), bm = st.months.indexOf(maxM);
+  const monthName = (i, opt = 'long') => new Date(year, i, 1).toLocaleDateString('en-GB', { month: opt });
+  const W = 330, H = 90, gap = 5, bw = (W - gap * 11) / 12;
+  const monthBars = st.months.map((n, i) => { const h = n ? Math.max(3, (n / maxM) * H) : 0; return `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="vbar ${i === bm ? 'now' : ''}"/><text x="${(i * (bw + gap) + bw / 2).toFixed(1)}" y="${H + 16}" text-anchor="middle" class="mlabel">${'JFMAMJJASOND'[i]}</text>`; }).join('');
+  const bx = bm * (bw + gap) + bw / 2, by = H - H;
+  const stat = (big, small) => `<div class="ystat"><span class="ystat-n">${big}</span><span class="ystat-l">${small}</span></div>`;
+  const fav = st.routines[0], favEx = st.exercises[0];
+  return `
+    ${topline('<a href="#/progress">← Progress</a>', `${year} in review`)}
+    ${sentence([[`Your ${year}. `, 1], [`${st.ws.length} workouts`, 1], [', ', 0], [`${hours} hours`, 1], [' and ', 0], [`${fmt(Math.round(st.kg))} ${unit()}`, 1], [' lifted.', 0]])}
+    ${yearChips}
+    ${cars >= 1 && unit() === 'kg' ? `<p class="yfun"><span class="hand">That’s about ${fmt(Math.round(cars))} cars.</span></p>` : ''}
+    <div class="ygrid">
+      ${stat(fmt(st.sets), 'sets')}
+      ${stat(fmt(Math.round(st.reps)), 'reps')}
+      ${stat(st.prs, `new best${st.prs === 1 ? '' : 's'}`)}
+      ${stat(st.best, `week${st.best === 1 ? '' : 's'} in a row`)}
+    </div>
+    <div class="frame chart-frame">
+      <div class="frame-head"><span>Workouts per month</span><span>busiest: ${monthName(bm)}</span></div>
+      <svg class="chart" viewBox="-4 -46 338 158" role="img" aria-label="Workouts per month">
+        <path d="M0 ${H}H${W}" class="axis-line"/>${monthBars}
+        <path class="pen" pathLength="1" d="${penCircle(bx, H - (maxM / maxM) * H - 12, 14, 9, 11)}"/>
+        <text x="${bx.toFixed(1)}" y="${H - H - 24}" text-anchor="${bx > W - 40 ? 'end' : 'middle'}" class="pen-note">${maxM}</text>
+      </svg>
+    </div>
+    ${st.improved ? `<section><div class="label">Most improved</div>
+      <p class="ybig"><span class="ink">${esc(shortName(st.improved.name))}</span> <span class="soft">went from ${r5(st.improved.a)} to ${r5(st.improved.b)} ${unit()} estimated max,</span> <span class="ink">up ${Math.round(st.improved.pct * 100)}%.</span></p></section>` : ''}
+    <section><div class="label">Favourites</div><div class="rows yrows">
+      <div class="row"><span class="row-main">Routine</span><span class="row-meta">${esc(fav[0])} · ${fav[1]}×</span></div>
+      <div class="row"><span class="row-main">Exercise</span><span class="row-meta">${esc(shortName(favEx[0]))} · ${favEx[1]} sets</span></div>
+      ${st.topMuscle ? `<div class="row"><span class="row-main">Muscle</span><span class="row-meta">${esc(st.topMuscle[0])}</span></div>` : ''}
+      <div class="row"><span class="row-main">Day</span><span class="row-meta">${st.days[0][0]}s</span></div>
+      <div class="row"><span class="row-main">Time</span><span class="row-meta">${st.early >= 0.5 ? `early bird, ${Math.round(st.early * 100)}% before 10 am` : `${Math.round((1 - st.early) * 100)}% after 10 am`}</span></div>
+    </div></section>
+    <footer class="signoff"><span>Simply a matter of showing up. See you in ${year + 1}.</span></footer>`;
+}
+
 function viewProgress() {
   const names = exerciseNames().filter((n) => exerciseSessions(n).length);
   if (!names.length) {
@@ -869,6 +988,8 @@ function viewProgress() {
   caption = { title: esc(progressExercise), sub: `${r5(latest.best)} ${unit()} estimated max`, pill: null };
   return `
     <div class="topline"><a href="#/today" class="back-link">← Today</a><label class="picker"><select data-action="pick-exercise" aria-label="Exercise">${names.map((n) => `<option ${n === progressExercise ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${icon.down}</label><span>${sessions.length} session${sessions.length === 1 ? '' : 's'}</span></div>
+    ${weeklyVolumeChart()}
+    <a class="row year-link" href="#/year/${new Date().getFullYear()}"><span class="row-main">Your ${new Date().getFullYear()} in review</span><span class="row-meta">${ARROW}</span></a>
     ${sentence(parts, 'mid')}
     <div class="frame chart-frame">${chart}</div>
     <div class="chips" role="group" aria-label="Time range">${ranges.map(([d, l]) => `<button class="chip small ${d === progressRange ? 'on' : ''}" aria-pressed="${d === progressRange}" data-action="range" data-d="${d}">${cap(l)}</button>`).join('')}</div>
@@ -988,6 +1109,7 @@ function route() {
     case 'routine': html = viewRoutineEdit(arg || 'new'); tab = 'routines'; break;
     case 'workout': html = viewWorkout(); tab = 'today'; break;
     case 'progress': html = viewProgress(); break;
+    case 'year': html = viewYear(arg); tab = 'progress'; break;
     case 'recovery': html = viewRecovery(); break;
     case 'history': html = viewHistory(arg); tab = 'today'; break;
     case 'settings': html = viewSettings(); tab = 'today'; break;
