@@ -972,8 +972,8 @@ function viewSettings() {
     <section><div class="label">Backup</div>
       <p class="note">Export a copy now and then, for example to Files or iCloud Drive. iOS can clear website data for apps you don’t open for a long time.</p>
       ${button('Export backup', 'data-action="export"')}
-      <label class="pill ghost" for="import-file"><span>Import a backup or past workouts</span>${ARROW}</label>
-      <input id="import-file" type="file" accept="application/json,.json" class="hidden" data-action="import"></section>
+      <label class="pill ghost" for="import-file"><span>Import a backup or Motra export</span>${ARROW}</label>
+      <input id="import-file" type="file" accept="application/json,.json,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" data-action="import"></section>
     <section><div class="label">On your iPhone</div><p class="note">In Safari, tap Share, then Add to Home Screen. Lift Log then opens full screen and works offline.</p></section>
     <div class="chips"><button class="chip danger" data-action="reset">Erase all data</button></div>`;
 }
@@ -1226,6 +1226,7 @@ function mergeWorkouts(d) {
   save(); toast(`Added ${fresh.length} workouts`); location.hash = '#/today'; rerender();
 }
 function importData(file) {
+  if (/\.xlsx$/i.test(file.name) || /spreadsheetml/.test(file.type)) { importXlsx(file); return; }
   const reader = new FileReader();
   reader.onload = () => {
     try {
@@ -1238,6 +1239,90 @@ function importData(file) {
     } catch (e) { toast('That file is not a Lift Log backup'); }
   };
   reader.readAsText(file);
+}
+
+/* ---------- Motra spreadsheet import ---------- */
+// Reads a Motra "Workouts Export" .xlsx straight on the phone (an .xlsx is a zip of XML files).
+async function unzipText(buf, wanted) {
+  const v = new DataView(buf), out = {};
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip');
+  let p = v.getUint32(eocd + 16, true);
+  const count = v.getUint16(eocd + 10, true);
+  for (let n = 0; n < count; n++) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nl));
+    if (wanted.includes(name)) {
+      const start = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true);
+      const raw = new Uint8Array(buf, start, size);
+      const data = method === 0 ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      out[name] = new TextDecoder().decode(data);
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function readXlsxRows(buf) {
+  const f = await unzipText(buf, ['xl/sharedStrings.xml', 'xl/worksheets/sheet1.xml']);
+  const xml = (t) => new DOMParser().parseFromString(t || '<x/>', 'application/xml');
+  const shared = [...xml(f['xl/sharedStrings.xml']).getElementsByTagName('si')].map((si) => [...si.getElementsByTagName('t')].map((t) => t.textContent).join(''));
+  const rows = [];
+  for (const row of xml(f['xl/worksheets/sheet1.xml']).getElementsByTagName('row')) {
+    const r = [];
+    for (const c of row.getElementsByTagName('c')) {
+      const col = c.getAttribute('r').replace(/\d+/g, '').split('').reduce((t, ch) => t * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const vEl = c.getElementsByTagName('v')[0], type = c.getAttribute('t');
+      let val = vEl ? vEl.textContent : '';
+      if (type === 's') val = shared[+val] ?? '';
+      else if (type === 'inlineStr') val = [...c.getElementsByTagName('t')].map((t) => t.textContent).join('');
+      r[col] = val;
+    }
+    rows.push(r);
+  }
+  return rows;
+}
+// Motra names → the names in your routines, so last time's weights carry over
+const MOTRA_NAMES = {
+  'Dumbbell Sumo Squat': 'Dumbbell sumo squat', 'Dumbbell Romanian Deadlift': 'Dumbbell Romanian deadlift',
+  'Dumbbell Hip Thrust': 'Dumbbell hip thrust (upper back on bench)', 'Lateral Lunge': 'Dumbbell lateral lunge',
+  'Cable Hip Adduction': 'Cable adduction', 'Machine Leg / Hamstring Curl Prone': 'Leg curl',
+  'Machine Supine Press': 'Chest press machine', 'Cable Lat Pull Down Wide-Grip': 'Lat pulldown (neutral)',
+  'Machine Shoulder Press': 'Shoulder press machine', 'Machine Low Row': 'Low row', 'Cable Pallof Press': 'Pallof press',
+  'Dead Bug': 'Dead bug', 'Dumbbell Bulgarian Split Squat': 'Dumbbell Bulgarian split squat (back foot on bench)',
+  'Dumbbell Goblet Squat': 'Dumbbell goblet squat', 'Machine Leg Extension': 'Leg extension',
+  'Dumbbell Standing Calf Raise': 'Dumbbell calf raise', 'Dumbbell Single-Arm Bent Over Row': 'Dumbbell bent-over row',
+  'Mountain Climber': 'Mountain climbers', 'Machine Ab Crunch': 'Ab crunch machine'
+};
+function motraWorkouts(rows) {
+  const out = []; let cur = null, inSets = false;
+  const iso = (t) => String(t || '').trim().replace(' ', 'T');
+  rows.forEach((r, i) => {
+    const a = (r[0] || '').trim();
+    if (rows[i + 1] && (rows[i + 1][0] || '').trim() === 'Workout Start') { cur = { name: a, exercises: [] }; out.push(cur); inSets = false; return; }
+    if (!cur) return;
+    if (a === 'Workout Start') cur.startLocal = iso(r[1]);
+    else if (a === 'Workout End') cur.endLocal = iso(r[1]);
+    else if (a === 'Burned Calories' && num(r[1]) != null) cur.kcal = Math.round(num(r[1]));
+    else if (a === 'Exercise') inSets = true;
+    else if (inSets && a) {
+      const name = MOTRA_NAMES[a] || a, reps = Math.round(num(r[2]) || 0), secs = Math.round(num(r[3]) || 0), kg = num(r[1]);
+      const repStr = reps ? String(reps) : secs ? `${secs} sec` : '';
+      if (!repStr) return;
+      let e = cur.exercises[cur.exercises.length - 1];
+      if (!e || e.name !== name) { e = { name, sets: [] }; cur.exercises.push(e); }
+      e.sets.push({ kg: kg ? fmt(kg) : '', reps: repStr, done: true });
+    }
+  });
+  return out.filter((w) => w.startLocal && w.exercises.length).map((w) => ({ ...w, id: 'motra-' + w.startLocal, endLocal: w.endLocal || w.startLocal }));
+}
+async function importXlsx(file) {
+  try {
+    const ws = motraWorkouts(await readXlsxRows(await file.arrayBuffer()));
+    if (!ws.length) { toast('No workouts found in that spreadsheet'); return; }
+    mergeWorkouts({ kind: 'liftlog-workouts', source: 'Motra', workouts: ws });
+  } catch (e) { toast('Could not read that spreadsheet'); }
 }
 
 /* ---------- offline support ---------- */
