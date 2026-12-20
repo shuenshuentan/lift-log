@@ -871,6 +871,24 @@ function metricText(metric, v) {
   if (metric === 'kcal') return `${fmt(Math.round(v))} kcal`;
   return fmt(Math.round(v));
 }
+// short value for a hand-written note on a chart
+function metricShort(metric, v) {
+  if (metric === 'time') { const m = Math.round(v / 60000); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`; }
+  if (metric === 'volume' && v >= 10000) return `${fmt(Math.round(v / 100) / 10)}k`;
+  return fmt(Math.round(v));
+}
+// a number circled in pen, for use inside text
+const circled = (text, seed = 5) => `<span class="circled">${text}<svg viewBox="-20 -14 40 28" preserveAspectRatio="none" aria-hidden="true"><path class="pen" pathLength="1" vector-effect="non-scaling-stroke" d="${penCircle(0, 0, 17, 11, seed, 1.22)}"/></svg></span>`;
+const penUnderline = (seed = 3) => { const r = rng(seed), a = () => (r() * 3 - 1.5).toFixed(1); return `<svg class="pen-under" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path class="pen" pathLength="1" vector-effect="non-scaling-stroke" d="M2 ${6 + +a()} C 30 ${3 + +a()}, 62 ${8 + +a()}, 98 ${4 + +a()}"/></svg>`; };
+// weeks in a row with a workout, counting back from this week (or last week, if this one is still empty)
+function weekStreak() {
+  const weeks = new Set(db.workouts.map((w) => mondayOf(w.start)));
+  let wk = mondayOf(Date.now());
+  if (!weeks.has(wk)) wk = mondayOf(wk - 3 * DAY);
+  let n = 0;
+  while (weeks.has(wk)) { n++; wk = mondayOf(wk - 3 * DAY); }
+  return n;
+}
 function overview() {
   const buckets = rangeBuckets(ovRange);
   const from = buckets[0].start, to = buckets[buckets.length - 1].end;
@@ -890,17 +908,33 @@ function overview() {
     return `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="vbar ${b.v === max && b.v ? 'now' : ''}"><title>${esc(b.label)}: ${metricText(ovMetric, b.v)}</title></rect>${lab}`;
   }).join('');
   const ay = H - (avg / max) * H;
+  // the tallest bar gets its value written above it and circled in pen
+  let peak = '';
+  const tops = buckets.map((b, i) => (b.v === max ? i : -1)).filter((i) => i >= 0);
+  const txt = metricShort(ovMetric, max), rx = Math.max(15, txt.length * 5 + 9), ry = 13;
+  // circle every tied bar when they fit side by side, otherwise just the latest
+  const fits = tops.every((i, k) => !k || (i - tops[k - 1]) * (bw + gap) > rx * 2 + 4);
+  if (max > 0 && active.length > 1) (fits ? tops : tops.slice(-1)).forEach((pi) => {
+    const cx = Math.min(W - rx, Math.max(rx, pi * (bw + gap) + bw / 2)), cy = -ry - 6;
+    peak += `<text x="${cx.toFixed(1)}" y="${(cy + 1).toFixed(1)}" text-anchor="middle" dominant-baseline="central" class="pen-note">${esc(txt)}</text><path class="pen" pathLength="1" d="${penCircle(cx, cy, rx, ry, 7 + pi)}"/>`;
+  });
   const rangeLabel = ovRange === 'all' ? `since ${dateShort(inRange.length ? Math.min(...inRange.map((w) => w.start)) : from)}` : `${dateShort(from)} – ${dateShort(to - 1)}`;
   const label = OV_METRICS.find((m) => m[0] === ovMetric)[1];
   const delta = (k) => { if (ovRange === 'all' || !prev[k]) return ''; const d = Math.round((tot[k] - prev[k]) / prev[k] * 100); return `<span class="tile-d">${d > 0 ? '+' : ''}${d}% vs before</span>`; };
-  const tile = (k, l, v) => `<div class="tile"><span class="tile-l">${l}</span><span class="tile-n">${v}</span>${delta(k)}</div>`;
+  const pct = (k) => (ovRange === 'all' || !prev[k] ? 0 : (tot[k] - prev[k]) / prev[k]);
+  const star = ['n', 'time', 'volume', 'sets', 'reps', 'kcal'].reduce((b, k) => (pct(k) > pct(b) ? k : b), 'n');
+  const starOn = pct(star) >= 0.05;
+  const tile = (k, l, v) => (starOn && k === star
+    ? `<div class="tile star"><span class="tile-l">${l}</span><span class="tile-n">${v}${penUnderline(k.length)}</span><span class="tile-hand">up ${Math.round(pct(k) * 100)}%!</span></div>`
+    : `<div class="tile"><span class="tile-l">${l}</span><span class="tile-n">${v}</span>${delta(k)}</div>`);
   return `
     <div class="chips seg" role="group" aria-label="Range">${OV_RANGES.map(([k, l]) => `<button class="chip small ${k === ovRange ? 'on' : ''}" aria-pressed="${k === ovRange}" data-action="ov-range" data-k="${k}">${k === '7d' ? '7 days' : k === 'month' ? 'Month' : k === 'year' ? 'Year' : 'All time'}</button>`).join('')}</div>
     <div class="frame chart-frame ov-frame">
       <div class="ov-head"><span class="tile-l">Total ${label.toLowerCase()}</span><span class="ov-total">${metricText(ovMetric, tot[ovMetric])}</span><span class="tile-l">${rangeLabel}</span></div>
-      <svg class="chart" viewBox="-4 -6 338 160" role="img" aria-label="${label} per ${n > 31 || ovRange === 'year' || ovRange === 'all' ? 'month' : 'day'}">
+      <svg class="chart" viewBox="-4 ${peak ? -40 : -6} 338 ${peak ? 194 : 160}" role="img" aria-label="${label} per ${n > 31 || ovRange === 'year' || ovRange === 'all' ? 'month' : 'day'}">
         <path d="M0 ${H}H${W}" class="axis-line"/>${bars}
         ${avg ? `<path d="M0 ${ay.toFixed(1)}H${W}" class="avg-line"/><text x="${W}" y="${(ay - 5).toFixed(1)}" text-anchor="end" class="mlabel">avg ${metricText(ovMetric, avg)}</text>` : ''}
+        ${peak}
       </svg>
       <div class="chips seg" role="group" aria-label="Measure">${OV_METRICS.map(([k, l]) => `<button class="chip small ${k === ovMetric ? 'on' : ''}" aria-pressed="${k === ovMetric}" data-action="ov-metric" data-k="${k}">${l}</button>`).join('')}</div>
       ${ovMetric === 'kcal' && tot.kcalMissing ? `<p class="note">Some workouts have no calories yet. <a class="link" href="#/settings">Add your body weight</a> to estimate them.</p>` : ''}
@@ -1277,10 +1311,12 @@ function viewProgress() {
   const heaviest = all.reduce((m, s) => (s.heavy > m.heavy ? s : m), all[0]);
   const bestVol = all.reduce((m, s) => (s.vol > m.vol ? s : m), all[0]);
   const ranges = [[30, '1 month'], [90, '3 months'], [365, 'a year'], [0, 'all time']];
+  const streak = weekStreak();
   caption = { title: 'Progress', sub: `${OV_RANGES.find((r) => r[0] === ovRange)[1].toLowerCase()}`, pill: null };
   return `
     ${topline('<a href="#/today" class="back-link">← Today</a>', 'Progress')}
     ${sentence([['Progress. ', 1], [`${OV_RANGES.find((r) => r[0] === ovRange)[1]}, at a glance.`, 0]], 'mid')}
+    ${streak > 1 ? `<p class="streak hand">${circled(streak, 4)} weeks in a row${streak >= 4 ? '. Keep it going!' : '.'}</p>` : ''}
     ${overview()}
     <a class="row year-link" href="#/year/${new Date().getFullYear()}"><span class="row-main">Your ${new Date().getFullYear()} in review</span><span class="row-meta">${ARROW}</span></a>
     <section class="ex-section"><div class="label">By exercise</div>
