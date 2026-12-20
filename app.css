@@ -340,3 +340,24 @@ html, body { overflow-x: hidden; }
 .ex-picker svg { width: 18px; height: 18px; flex: none; }
 .focus { gap: 16px; }
 .focus { align-items: flex-end; }
+/* how-to sheet */
+.how-link { color: var(--ink); text-decoration: none; display: inline-flex; align-items: baseline; gap: 6px; }
+.how-i { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--line); font-size: 11px; color: var(--muted); transform: translateY(-2px); }
+.poses { display: flex; align-items: center; gap: 4px; }
+.pose { margin: 0; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; background: var(--frame); padding: 8px 6px 10px; }
+.pose svg { width: 100%; height: auto; display: block; color: var(--ink); }
+.pose figcaption { font-size: 13px; color: var(--muted); padding-left: 6px; }
+.pose-arrow { flex: none; color: var(--muted); display: inline-flex; }
+.pose-line { fill: none; stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+.pose-line.far { opacity: .38; }
+.pose-ground { stroke: var(--line); stroke-width: 1.5; }
+.pose-prop { fill: none; stroke: var(--soft); stroke-width: 2.2; stroke-linecap: round; }
+.pose-prop-fill { fill: var(--soft); opacity: .55; }
+.pose-cable { stroke: var(--soft); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.how-frame { align-items: center; }
+.how-fig { width: 100%; max-width: 300px; color: var(--ink); }
+.how-key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); align-self: stretch; padding: 0 4px; }
+.how-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; background: var(--ink); }
+.how-key i.k-s { opacity: .4; }
+.how-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.4; letter-spacing: -0.01em; }
+.how-btn { display: inline-grid; place-items: center; text-decoration: none; } .how-btn .how-i { transform: none; width: 22px; height: 22px; font-size: 13px; }

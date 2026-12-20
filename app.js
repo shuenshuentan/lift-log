@@ -686,6 +686,7 @@ function viewRoutineEdit(id) {
           <span class="ex-n">${i + 1}</span>
           ${e.name ? `<textarea class="line-input big autosize" rows="1" data-ex="${i}" data-key="name" aria-label="Exercise ${i + 1} name">${esc(e.name)}</textarea>`
             : `<input class="line-input big" data-ex="${i}" data-key="name" value="" placeholder="Exercise name" list="exnames" aria-label="Exercise ${i + 1} name" autocomplete="off">`}
+          ${e.name ? `<a class="icon-plain how-btn" href="#/howto/${encodeURIComponent(e.name)}" aria-label="How to do ${esc(e.name)}"><span class="how-i">?</span></a>` : ''}
           <button class="icon-plain" data-action="ex-up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${icon.up}</button>
           <button class="icon-plain" data-action="ex-remove" data-i="${i}" aria-label="Remove exercise">${icon.x}</button>
         </div>
@@ -791,7 +792,7 @@ function viewWorkout() {
     ${a.exercises.map((e, ei) => {
       const mm = musclesFor(e.name);
       return `<section class="wk-ex">
-        <div class="wk-ex-head"><span class="ink">${esc(shortName(e.name))}</span><span class="soft">${e.circuit ? 'circuit · ' : ''}${esc(nameDetail(e.name) || mm.p.join(', '))}</span>
+        <div class="wk-ex-head"><a class="ink how-link" href="#/howto/${encodeURIComponent(e.name)}" aria-label="How to do ${esc(e.name)}">${esc(shortName(e.name))}<span class="how-i" aria-hidden="true">?</span></a><span class="soft">${e.circuit ? 'circuit · ' : ''}${esc(nameDetail(e.name) || mm.p.join(', '))}</span>
           <button class="icon-plain" data-action="w-ex-remove" data-ei="${ei}" aria-label="Remove ${esc(e.name)}">${icon.x}</button></div>
         ${e.sets.map((s, si) => {
           const isCur = cur && cur.ei === ei && cur.si === si;
@@ -992,6 +993,200 @@ function viewYear(arg) {
     <footer class="signoff"><span>Simply a matter of showing up. See you in ${year + 1}.</span></footer>`;
 }
 
+/* ---------- how to do an exercise ---------- */
+// Short form cues, written for this app. Keys are lower-case names without the "(…)" detail.
+const HOWTO = {
+  'dumbbell sumo squat': ['Stand with feet wider than shoulders, toes turned out about 30°.', 'Hold one dumbbell by its end between your legs, arms long.', 'Sit straight down, pushing your knees out over your toes, chest up.', 'Go as low as you can with a flat back, then drive up through your heels and squeeze your glutes at the top.'],
+  'dumbbell romanian deadlift': ['Stand tall, feet hip-width, dumbbells in front of your thighs.', 'Soften your knees and keep them there.', 'Push your hips back and let the weights slide down your legs, back flat, until you feel a stretch in your hamstrings (around mid-shin).', 'Drive your hips forward to stand up, squeezing your glutes. Don’t lean back at the top.'],
+  'dumbbell hip thrust': ['Sit on the floor with your upper back against a bench, dumbbell across your hips.', 'Plant your feet flat, about hip-width, knees bent.', 'Drive through your heels to lift your hips until your body is flat from shoulders to knees.', 'Tuck your chin, squeeze your glutes for a second at the top, then lower with control.'],
+  'dumbbell lateral lunge': ['Stand with feet together, holding a dumbbell at your chest.', 'Take a big step out to the side.', 'Sit back into that hip, bending the stepping knee and keeping the other leg straight, toes forward.', 'Push off the bent leg to return to the start. Finish all reps on one side, then switch.'],
+  'cable adduction': ['Attach an ankle strap to a low cable and stand side-on with the strap on your inside ankle.', 'Hold the machine for balance and let the leg drift out towards the cable.', 'Sweep the leg across in front of your standing leg, keeping it straight.', 'Return slowly. Finish all reps, then turn around for the other leg.'],
+  'leg curl': ['Line your knees up with the machine’s pivot and set the pad just above your heels.', 'Hold the handles and keep your hips pressed down.', 'Curl your heels towards your glutes as far as you can.', 'Lower slowly over about 2–3 seconds without letting the weight stack touch.'],
+  'chest press machine': ['Set the seat so the handles line up with mid-chest.', 'Sit tall with your back on the pad and shoulder blades pulled back.', 'Press the handles forward until your arms are almost straight.', 'Bring them back slowly until you feel a stretch across your chest.'],
+  'lat pulldown': ['Grip the handles (neutral grip: palms facing each other) and tuck your thighs under the pad.', 'Lean back slightly with your chest up.', 'Pull your elbows down towards your ribs until the handle reaches your upper chest.', 'Let the bar rise slowly until your arms are straight and your lats stretch.'],
+  'shoulder press machine': ['Set the seat so the handles start at about shoulder height.', 'Sit with your back flat against the pad.', 'Press up until your arms are nearly straight, without shrugging.', 'Lower slowly back to shoulder height.'],
+  'low row': ['Sit with your feet on the platform, knees slightly bent, and grab the handle.', 'Sit tall with your chest up.', 'Pull the handle to your lower stomach, driving your elbows back and squeezing your shoulder blades together.', 'Let your arms straighten slowly without rounding your back.'],
+  'pallof press': ['Set a cable at chest height and stand side-on to it, holding the handle at your chest with both hands.', 'Step away until there’s tension, feet shoulder-width, knees soft.', 'Press the handle straight out in front of you and hold for a moment. Don’t let it pull you round.', 'Bring it back to your chest. Finish all reps, then face the other way.'],
+  'dead bug': ['Lie on your back, arms pointing at the ceiling, knees bent at 90° above your hips.', 'Press your lower back into the floor.', 'Slowly lower one arm behind your head and the opposite leg towards the floor.', 'Return and switch sides. Keep your lower back pressed down the whole time.'],
+  'plank': ['Forearms on the floor, elbows under your shoulders.', 'Step your feet back so your body is in a straight line from head to heels.', 'Squeeze your glutes and brace your stomach. Don’t let your hips sag or pike up.', 'Breathe steadily and hold for the time.'],
+  'dumbbell bulgarian split squat': ['Stand a long stride in front of a bench and rest the top of your back foot on it.', 'Hold a dumbbell in each hand at your sides.', 'Lower straight down until your front thigh is about parallel, front knee tracking over your toes.', 'Push through your front heel to stand. Finish all reps, then switch legs.'],
+  'dumbbell goblet squat': ['Hold one dumbbell vertically against your chest, elbows pointing down.', 'Stand with feet shoulder-width, toes slightly out.', 'Squat down between your knees, chest up, until your elbows brush your knees.', 'Drive up through your whole foot to stand.'],
+  'single-leg dumbbell rdl': ['Stand on one leg with a slight bend in the knee, dumbbell in the opposite hand.', 'Hinge forward at the hip, letting the free leg extend straight behind you.', 'Lower until your body is nearly parallel to the floor, hips square.', 'Squeeze your glute to stand back up. Finish all reps, then switch.'],
+  'cable glute kickback': ['Attach an ankle strap to a low cable and face the machine.', 'Hold on and hinge forward slightly, standing leg soft.', 'Kick the strapped leg straight back by squeezing your glute, without arching your lower back.', 'Return slowly. Finish all reps, then switch legs.'],
+  'leg extension': ['Sit with your knees lined up with the pivot and the pad on your lower shins.', 'Hold the handles.', 'Straighten your legs fully and squeeze your thighs for a moment.', 'Lower slowly.'],
+  'dumbbell calf raise': ['Stand with the balls of your feet on a step, heels hanging off, dumbbells at your sides.', 'Lower your heels as far as is comfortable.', 'Rise up onto your toes as high as you can and pause.', 'Lower slowly.'],
+  'dumbbell swing': ['Stand with feet wider than shoulders, holding one dumbbell by its end with both hands.', 'Hinge at your hips and swing the dumbbell back between your legs.', 'Snap your hips forward to swing it up to chest height. Your arms just guide it.', 'Let it swing back down into the next hinge.'],
+  'push-ups': ['Hands slightly wider than shoulders, on the floor or a bench. On knees is fine.', 'Keep a straight line from head to knees (or heels).', 'Lower your chest towards the floor, elbows about 45° from your body.', 'Push back up to straight arms.'],
+  'skater hops': ['Stand on your right leg, knee soft.', 'Leap sideways to land softly on your left leg, swinging your right leg behind.', 'Touch down briefly, then leap back to the right.', 'Keep going side to side at a steady rhythm.'],
+  'dumbbell bent-over row': ['Hold dumbbells, hinge forward to about 45°, back flat, knees soft.', 'Let your arms hang straight down.', 'Row the weights to your lower ribs, squeezing your shoulder blades together.', 'Lower with control.'],
+  'mountain climbers': ['Start in a high plank, hands under your shoulders.', 'Drive one knee towards your chest.', 'Switch legs quickly, like running in place.', 'Keep your hips level and your stomach braced.'],
+  'dumbbell thrusters': ['Hold dumbbells at your shoulders, feet shoulder-width.', 'Squat down until your thighs are about parallel.', 'Drive up hard and use that momentum to press the weights overhead.', 'Lower them back to your shoulders as you go into the next squat.'],
+  'ab crunch machine': ['Set the seat so the pads sit on your upper chest or the handles are by your head.', 'Hold on and keep your hips on the seat.', 'Curl your ribs towards your hips by tightening your abs. Don’t pull with your arms.', 'Return slowly.'],
+  'side plank': ['Lie on your side, forearm on the floor under your shoulder, legs stacked.', 'Lift your hips so your body is in a straight line.', 'Hold, keeping your hips up and forward.', 'Switch sides when the time is up.'],
+  'bench press': ['Lie on the bench, eyes under the bar, feet flat.', 'Grip slightly wider than shoulders, pull your shoulder blades back and down.', 'Lower the bar to mid-chest with elbows about 45° from your body.', 'Press back up to straight arms.'],
+  'dumbbell bench press': ['Lie on a bench with a dumbbell in each hand above your chest.', 'Pull your shoulder blades back, feet flat.', 'Lower the dumbbells to the sides of your chest.', 'Press up until your arms are straight.'],
+  'dumbbell lateral raise': ['Stand tall with dumbbells at your sides, elbows slightly bent.', 'Raise your arms out to the sides up to shoulder height, leading with your elbows.', 'Pause briefly.', 'Lower slowly. Don’t swing.'],
+  'dumbbell bicep curl': ['Stand with dumbbells at your sides, palms forward.', 'Keep your elbows pinned to your sides.', 'Curl the weights up to your shoulders.', 'Lower slowly to straight arms.'],
+  'dumbbell hammer curl': ['Stand with dumbbells at your sides, palms facing your body.', 'Keep your elbows by your sides.', 'Curl the weights up, keeping your palms facing in.', 'Lower slowly.'],
+  'cable face pull': ['Set a rope on a cable at head height and hold both ends, palms facing in.', 'Step back until there’s tension.', 'Pull the rope towards your face, splitting the ends apart and pulling your elbows high and back.', 'Return slowly.']
+};
+HOWTO['machine leg extension'] = HOWTO['leg extension'];
+HOWTO['machine shoulder press'] = HOWTO['shoulder press machine'];
+function howtoSteps(name) {
+  const n = shortName(name).toLowerCase().trim();
+  if (HOWTO[n]) return HOWTO[n];
+  // loose match: every word of a known name appears in this one
+  const words = n.split(/\s+/);
+  const key = Object.keys(HOWTO).filter((k) => HOWTO[k] && k.split(' ').every((w) => words.includes(w))).sort((a, b) => b.length - a.length)[0];
+  return key ? HOWTO[key] : null;
+}
+// A body figure with the muscles an exercise works: main muscles in ink, helpers lighter.
+function musclesFigure(name) {
+  const m = musclesFor(name);
+  const line = isDark() ? '#55555A' : '#A9A79F', fill = isDark() ? '#111112' : '#F3F2EE';
+  const shape = ([mu, d]) => {
+    const on = m.p.includes(mu) ? 1 : m.s.includes(mu) ? 0.4 : 0;
+    return `<path d="${d}" fill="${on ? 'currentColor' : 'none'}" fill-opacity="${on}" stroke="${line}" stroke-width="0.8" stroke-linejoin="round"/>`;
+  };
+  const figure = (parts, x) => `<g transform="translate(${x} 0)"><path d="${BODY.outline}" fill="${fill}" stroke="${line}" stroke-width="1.2"/>${parts.map(shape).join('')}</g>`;
+  return `<svg class="anatomy how-fig" viewBox="-6 -14 432 448" role="img" aria-label="Muscles worked">${figure(BODY.front, 0)}${figure(BODY.back, 220)}</svg>`;
+}
+function viewHowto(arg) {
+  const name = decodeURIComponent(arg || '');
+  const steps = howtoSteps(name), m = musclesFor(name);
+  caption = { title: esc(shortName(name)), sub: 'how to', pill: null };
+  const yt = `https://www.youtube.com/results?search_query=${encodeURIComponent(shortName(name) + ' proper form')}`;
+  return `
+    ${topline('<a href="javascript:history.back()" class="back-link">← Back</a>', 'How to')}
+    ${sentence([[shortName(name) + (nameDetail(name) ? ', ' : '.'), 1], ...(nameDetail(name) ? [[nameDetail(name) + '.', 0]] : [])], 'mid')}
+    ${poseSketch(name)}
+    <div class="frame how-frame">${musclesFigure(name)}
+      <div class="how-key"><span><i class="k-p"></i>${m.p.length ? esc(m.p.join(', ')) : 'Muscles not set'}</span>${m.s.length ? `<span><i class="k-s"></i>${esc(m.s.join(', '))}</span>` : ''}</div></div>
+    ${steps ? `<section><div class="label">How to do it</div><ol class="how-steps">${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></section>`
+      : `<p class="note">No written steps for this one yet. The video search below is a good place to check your form.</p>`}
+    <a class="pill ghost" href="${yt}" target="_blank" rel="noopener"><span>Watch a form video</span>${ARROW}</a>
+    <p class="note">Opens a YouTube search for “${esc(shortName(name))} proper form”.</p>`;
+}
+
+/* ---------- start / finish sketches ---------- */
+// Side-on stick figures drawn with the pen line. Angles are screen degrees: 0 = right, 90 = down, -90 = up.
+// A pose anchors either a foot (foot:[x,y]) or the hips (hip:[x,y]); the figure faces right.
+const POSE_LEN = { t: 56, th: 42, sh: 40, ua: 28, fa: 26, head: 10 };
+const GROUND = 196;
+function poseJoints(p) {
+  const v = (deg, len) => [Math.cos(deg * Math.PI / 180) * len, Math.sin(deg * Math.PI / 180) * len];
+  const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
+  const th2 = p.th2 ?? p.th, sh2 = p.sh2 ?? p.sh;
+  let hip;
+  if (p.hip) hip = p.hip;
+  else if (p.foot2) hip = add(add(p.foot2, v(sh2, POSE_LEN.sh), -1), v(th2, POSE_LEN.th), -1);
+  else hip = add(add(p.foot, v(p.sh, POSE_LEN.sh), -1), v(p.th, POSE_LEN.th), -1);
+  const neck = add(hip, v(p.t, POSE_LEN.t));
+  const head = add(neck, v(p.hd ?? p.t, POSE_LEN.head + 6));
+  const sho = add(hip, v(p.t, POSE_LEN.t - 4));
+  // two-bone reach: put the end at a target point, bending to one side (bend 1 or -1)
+  const reach = (root, target, l1, l2, bend) => {
+    const dx = target[0] - root[0], dy = target[1] - root[1], d = Math.min(Math.hypot(dx, dy), l1 + l2 - 0.01);
+    const a = Math.atan2(dy, dx), c = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))));
+    const m = [root[0] + Math.cos(a + bend * c) * l1, root[1] + Math.sin(a + bend * c) * l1];
+    return [m, [root[0] + Math.cos(a) * d, root[1] + Math.sin(a) * d]];
+  };
+  const leg = (th, sh, toe, at, bend = -1) => {
+    if (at) { const [k, a] = reach(hip, at, POSE_LEN.th, POSE_LEN.sh, bend); return { k, a, toe: add(a, v(toe, 10)) }; }
+    const k = add(hip, v(th, POSE_LEN.th)), a = add(k, v(sh, POSE_LEN.sh)); return { k, a, toe: add(a, v(toe, 10)) };
+  };
+  const arm = (ua, fa, at, bend = 1) => {
+    if (at) { const [e, w] = reach(sho, at, POSE_LEN.ua, POSE_LEN.fa, bend); return { e, w }; }
+    const e = add(sho, v(ua, POSE_LEN.ua)); return { e, w: add(e, v(fa, POSE_LEN.fa)) };
+  };
+  return {
+    hip, neck, head, sho,
+    l1: leg(p.th, p.sh, p.toe ?? 0, p.l1At, p.l1Bend), l2: leg(th2, sh2, p.toe2 ?? p.toe ?? 0, p.l2At, p.l2Bend),
+    a1: arm(p.ua, p.fa, p.a1At, p.a1Bend), a2: arm(p.ua2 ?? p.ua, p.fa2 ?? p.fa, p.a2At ?? p.a1At, p.a2Bend ?? p.a1Bend)
+  };
+}
+// a slightly wobbly pen line through the points
+function penLine(pts, seed = 1) {
+  const r = rng(seed);
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    const mx = (x0 + x1) / 2 + (r() - 0.5) * 2.2, my = (y0 + y1) / 2 + (r() - 0.5) * 2.2;
+    d += ` Q${mx.toFixed(1)} ${my.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  return d;
+}
+function dumbbellAt(w, deg = 0, s = 1) {
+  const c = Math.cos(deg * Math.PI / 180), n = Math.sin(deg * Math.PI / 180);
+  const P = (dx, dy) => [w[0] + (dx * c - dy * n) * s, w[1] + (dx * n + dy * c) * s];
+  const plate = (dx) => `<path d="M${P(dx - 2.5, -6).join(' ')} L${P(dx + 2.5, -6).join(' ')} L${P(dx + 2.5, 6).join(' ')} L${P(dx - 2.5, 6).join(' ')} Z" class="pose-prop-fill"/>`;
+  return `<path d="M${P(-8, 0).join(' ')} L${P(8, 0).join(' ')}" class="pose-prop"/>${plate(-8)}${plate(8)}`;
+}
+function poseSvg(p, props = [], seed = 1) {
+  const J = poseJoints(p);
+  const limb = (pts, k, far) => `<path d="${penLine(pts, seed + k)}" class="pose-line${far ? ' far' : ''}"/>`;
+  let out = `<path d="M6 ${GROUND}H164" class="pose-ground"/>`;
+  props.forEach((pr) => {
+    if (pr.bench) { const [x, y, w] = pr.bench; out += `<path d="M${x} ${y}h${w}M${x + 6} ${y}V${GROUND}M${x + w - 6} ${y}V${GROUND}" class="pose-prop"/><rect x="${x}" y="${y - 5}" width="${w}" height="5" rx="2" class="pose-prop-fill"/>`; }
+    if (pr.rect) { const [x, y, w, h] = pr.rect; out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" class="pose-prop-fill"/>`; }
+    if (pr.line) out += `<path d="M${pr.line.slice(0, 2).join(' ')}L${pr.line.slice(2).join(' ')}" class="pose-prop"/>`;
+    if (pr.cable) { const w = pr.cable[0] === 'ankle' ? J.l1.a : pr.cable[0] === 'ankle2' ? J.l2.a : pr.cable[0] === 'chest' ? [(J.a1.w[0] + J.a2.w[0]) / 2, (J.a1.w[1] + J.a2.w[1]) / 2] : J.a1.w; out += `<path d="M${w[0].toFixed(1)} ${w[1].toFixed(1)}L${pr.cable[1]} ${pr.cable[2]}" class="pose-cable"/><circle cx="${pr.cable[1]}" cy="${pr.cable[2]}" r="3.5" class="pose-prop-fill"/>`; }
+    if (pr.step) { const [x, w, h] = pr.step; out += `<rect x="${x}" y="${GROUND - h}" width="${w}" height="${h}" class="pose-prop-fill"/>`; }
+  });
+  // far side first, lighter
+  out += limb([J.hip, J.l2.k, J.l2.a, J.l2.toe], 2, true) + limb([J.sho, J.a2.e, J.a2.w], 4, true);
+  out += limb([J.hip, J.neck], 0) + limb([J.hip, J.l1.k, J.l1.a, J.l1.toe], 1) + limb([J.sho, J.a1.e, J.a1.w], 3);
+  out += `<path d="${penCircle(J.head[0], J.head[1], POSE_LEN.head, POSE_LEN.head * 1.08, seed + 7, 1.06)}" class="pose-line"/>`;
+  if (p.db) {
+    const deg = p.dbDeg ?? 0;
+    if (p.db === 'one') out += dumbbellAt([(J.a1.w[0] + J.a2.w[0]) / 2, (J.a1.w[1] + J.a2.w[1]) / 2 + (p.dbDy ?? 4)], p.dbDeg ?? 90, 1.15);
+    else { out += dumbbellAt(J.a1.w, deg); if (p.db === 'both') out += dumbbellAt(J.a2.w, deg); }
+  }
+  if (p.dbHip) out += dumbbellAt([J.hip[0] + 2, J.hip[1] - 7], 0, 1.15);
+  return out;
+}
+// start (a) and finish (b) for each exercise; props are shared by both frames unless given per frame
+const STAND = { foot: [84, GROUND], t: -90, th: 90, sh: 90, ua: 92, fa: 92 };
+const POSES = {
+  'dumbbell sumo squat': { a: { ...STAND, ua: 100, fa: 95, ua2: 80, fa2: 85, db: 'one', th2: 98, sh2: 92, toe2: 180 }, b: { foot: [84, GROUND], t: -75, th: 18, sh: 108, th2: 38, sh2: 100, toe2: 180, ua: 98, fa: 92, ua2: 84, fa2: 88, db: 'one' } },
+  'dumbbell goblet squat': { a: { ...STAND, ua: 95, fa: -100, ua2: 85, fa2: -95, db: 'one', dbDy: -2 }, b: { foot: [88, GROUND], t: -72, th: 10, sh: 112, ua: 105, fa: -80, db: 'one', dbDy: -2 } },
+  'dumbbell romanian deadlift': { a: { ...STAND, ua: 95, fa: 90, db: 'near' }, b: { foot: [72, GROUND], t: -14, th: 104, sh: 84, ua: 90, fa: 90, db: 'near' } },
+  'single-leg dumbbell rdl': { a: { ...STAND, th2: 96, sh2: 98, ua: 92, fa: 92, db: 'near' }, b: { foot: [74, GROUND], t: -8, th: 100, sh: 86, th2: 178, sh2: 176, toe2: 90, ua: 90, fa: 90, db: 'near' } },
+  'dumbbell hip thrust': { a: { foot: [138, GROUND], t: -150, th: -40, sh: 96, hd: -120, ua: 28, fa: -5, dbHip: true }, b: { foot: [138, GROUND], t: 178, th: -4, sh: 96, hd: -150, ua: 8, fa: -12, dbHip: true }, props: [{ bench: [14, 152, 42] }] },
+  'dumbbell lateral lunge': { a: { ...STAND, ua: 100, fa: -95, db: 'one', dbDy: -2 }, b: { foot: [118, GROUND], t: -70, th: 35, sh: 100, foot2: [44, GROUND], th2: 140, sh2: 150, ua: 110, fa: -70, db: 'one', dbDy: -2 } },
+  'dumbbell bulgarian split squat': { a: { foot: [96, GROUND], t: -90, th: 84, sh: 92, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, b: { foot: [104, GROUND], t: -86, th: 15, sh: 98, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, props: [{ bench: [20, 158, 36] }] },
+  'dumbbell calf raise': { a: { ...STAND, foot: [84, GROUND - 14], toe: 0, ua: 92, fa: 92, db: 'near' }, b: { ...STAND, foot: [84, GROUND - 22], toe: 50, ua: 92, fa: 92, db: 'near' }, props: [{ step: [78, 40, 14] }] },
+  'dumbbell swing': { a: { foot: [70, GROUND], t: -20, th: 102, sh: 84, ua: 120, fa: 125, db: 'one', dbDeg: 90 }, b: { ...STAND, ua: 0, fa: 0, db: 'one', dbDeg: 90 } },
+  'dumbbell thrusters': { a: { foot: [88, GROUND], t: -72, th: 10, sh: 112, ua: 100, fa: -95, ua2: 95, fa2: -90, db: 'both' }, b: { ...STAND, ua: -80, fa: -84, ua2: -84, fa2: -86, db: 'both' } },
+  'dumbbell bent-over row': { a: { foot: [92, GROUND], t: -40, th: 100, sh: 84, ua: 90, fa: 90, db: 'near' }, b: { foot: [92, GROUND], t: -40, th: 100, sh: 84, ua: 168, fa: 80, db: 'near' } },
+  'skater hops': { a: { foot: [70, GROUND], t: -70, th: 70, sh: 110, th2: 130, sh2: 160, toe2: 180, ua: 40, fa: 20, ua2: 140, fa2: 160 }, b: { foot: [110, GROUND], t: -70, th: 70, sh: 110, th2: 130, sh2: 160, toe2: 180, ua: 140, fa: 160, ua2: 40, fa2: 20 } },
+  'mountain climbers': { a: { hip: [78, 150], t: -18, th: 162, sh: 166, toe: 90, ua: 90, fa: 90, th2: 162, sh2: 166, toe2: 90 }, b: { hip: [78, 150], t: -18, l1At: [108, 186], l1Bend: -1, toe: 90, ua: 90, fa: 90, th2: 162, sh2: 166, toe2: 90 } },
+  'push-ups': { a: { hip: [80, 144], t: -14, th: 168, sh: 170, toe: 90, ua: 95, fa: 90 }, b: { hip: [80, 168], t: -6, th: 172, sh: 174, toe: 90, ua: 160, fa: 60 } },
+  'plank': { a: { hip: [82, 166], t: -6, th: 174, sh: 174, toe: 90, ua: 100, fa: 0 }, b: { hip: [82, 166], t: -6, th: 174, sh: 174, toe: 90, ua: 100, fa: 0 } },
+  'side plank': { a: { hip: [82, 182], t: -3, th: 177, sh: 178, toe: 90, ua: 92, fa: 92 }, b: { hip: [82, 164], t: -16, th: 172, sh: 172, toe: 90, ua: 100, fa: 0, ua2: -80, fa2: -90 } },
+  'dead bug': { a: { hip: [96, 186], t: 180, hd: 180, th: -90, sh: 0, toe: -90, ua: -90, fa: -90 }, b: { hip: [96, 186], t: 180, hd: 180, th: -90, sh: 0, toe: -90, ua: -90, fa: -90, th2: -10, sh2: -2, toe2: -60, ua2: 175, fa2: 178 } },
+  'pallof press': { a: { ...STAND, ua: 115, fa: -40, ua2: 112, fa2: -35 }, b: { ...STAND, ua: 0, fa: 0, ua2: 2, fa2: 2 }, props: [{ cable: ['chest', 18, 118] }, { line: [18, 60, 18, GROUND] }] },
+  'cable adduction': { a: { ...STAND, ua: 150, fa: 175, th2: 112, sh2: 112, toe2: 180 }, b: { ...STAND, ua: 150, fa: 175, th2: 76, sh2: 76 }, props: [{ line: [30, 80, 30, GROUND] }, { cable: ['ankle2', 30, 188] }] },
+  'cable glute kickback': { a: { foot: [100, GROUND], t: -70, th: 92, sh: 92, th2: 92, sh2: 95, ua: 10, fa: 10 }, b: { foot: [100, GROUND], t: -70, th: 92, sh: 92, th2: 150, sh2: 150, toe2: 90, ua: 10, fa: 10 }, props: [{ line: [150, 60, 150, GROUND] }, { cable: ['ankle2', 150, 188] }] },
+  'leg extension': { a: { hip: [70, 150], t: -84, th: 0, sh: 100, toe: 0, ua: 100, fa: 80 }, b: { hip: [70, 150], t: -84, th: 0, sh: 8, toe: -70, ua: 100, fa: 80 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [40, 92, 8, 60] }] },
+  'leg curl': { a: { hip: [56, 150], t: -100, th: 0, sh: 10, toe: -70, ua: 70, fa: 10 }, b: { hip: [56, 150], t: -100, th: 0, sh: 110, toe: 30, ua: 70, fa: 10 }, props: [{ rect: [30, 150, 56, 8] }, { rect: [28, 92, 8, 60] }] },
+  'chest press machine': { a: { hip: [70, 150], t: -88, th: 0, sh: 90, ua: 170, fa: 0 }, b: { hip: [70, 150], t: -88, th: 0, sh: 90, ua: 2, fa: 0 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [56, 86, 8, 66] }] },
+  'shoulder press machine': { a: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: 170, fa: -80 }, b: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: -82, fa: -88 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [56, 80, 8, 72] }] },
+  'lat pulldown': { a: { hip: [70, 150], t: -100, th: 0, sh: 90, ua: -70, fa: -80 }, b: { hip: [70, 150], t: -100, th: 0, sh: 90, ua: 120, fa: -60 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [96, 136, 18, 8] }, { line: [110, 6, 110, 26] }] },
+  'low row': { a: { hip: [60, 168], t: -80, th: -10, sh: 30, ua: 10, fa: 5 }, b: { hip: [60, 168], t: -95, th: -10, sh: 30, ua: 160, fa: 10 }, props: [{ rect: [30, 168, 50, 8] }, { cable: ['wrist', 158, 150] }] },
+  'ab crunch machine': { a: { hip: [70, 150], t: -92, th: 0, sh: 90, ua: -60, fa: 150 }, b: { hip: [70, 150], t: -45, th: 0, sh: 90, ua: -20, fa: 160 }, props: [{ rect: [40, 150, 50, 8] }] }
+};
+const POSE_ALIASES = { 'machine leg extension': 'leg extension', 'machine shoulder press': 'shoulder press machine', 'machine low row': 'low row', 'cable lat pull down wide-grip': 'lat pulldown', 'machine leg / hamstring curl prone': 'leg curl', 'mountain climber': 'mountain climbers', 'machine ab crunch': 'ab crunch machine', 'cable hip adduction': 'cable adduction', 'cable pallof press': 'pallof press', 'dumbbell standing calf raise': 'dumbbell calf raise', 'lateral lunge': 'dumbbell lateral lunge', 'dumbbell single-arm bent over row': 'dumbbell bent-over row', 'machine supine press': 'chest press machine' };
+function poseFor(name) {
+  const n = shortName(name).toLowerCase().trim();
+  return POSES[n] || POSES[POSE_ALIASES[n]] || null;
+}
+function poseSketch(name) {
+  const P = poseFor(name); if (!P) return '';
+  const frame = (p, label, k) => `<figure class="pose"><svg viewBox="0 2 170 204" role="img" aria-label="${label} position">${poseSvg(p, p.props || P.props || [], k)}</svg><figcaption>${label}</figcaption></figure>`;
+  return `<div class="poses">${frame(P.a, 'Start', 3)}<span class="pose-arrow" aria-hidden="true">${ARROW}</span>${frame(P.b, 'Finish', 11)}</div>`;
+}
+
 function viewProgress() {
   const names = exerciseNames().filter((n) => exerciseSessions(n).length);
   if (!names.length) {
@@ -1170,6 +1365,7 @@ function route() {
     case 'routine': html = viewRoutineEdit(arg || 'new'); tab = 'routines'; break;
     case 'workout': html = viewWorkout(); tab = 'today'; break;
     case 'progress': html = viewProgress(); break;
+    case 'howto': html = viewHowto(arg); tab = page === 'howto' && db.active ? 'today' : 'routines'; break;
     case 'year': html = viewYear(arg); tab = 'progress'; break;
     case 'recovery': html = viewRecovery(); break;
     case 'history': html = viewHistory(arg); tab = 'today'; break;
