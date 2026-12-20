@@ -1122,8 +1122,8 @@ function dumbbellAt(w, deg = 0, s = 1) {
   const plate = (dx) => `<path d="M${P(dx - 2.5, -6).join(' ')} L${P(dx + 2.5, -6).join(' ')} L${P(dx + 2.5, 6).join(' ')} L${P(dx - 2.5, 6).join(' ')} Z" class="pose-prop-fill"/>`;
   return `<path d="M${P(-8, 0).join(' ')} L${P(8, 0).join(' ')}" class="pose-prop"/>${plate(-8)}${plate(8)}`;
 }
-function poseSvg(p, props = [], seed = 1) {
-  const J = poseJoints(p);
+function poseSvg(p, props = [], seed = 1, joints = null) {
+  const J = joints || poseJoints(p);
   const limb = (pts, k, far) => `<path d="${penLine(pts, seed + k)}" class="pose-line${far ? ' far' : ''}"/>`;
   let out = `<path d="M6 ${GROUND}H164" class="pose-ground"/>`;
   props.forEach((pr) => {
@@ -1142,6 +1142,8 @@ function poseSvg(p, props = [], seed = 1) {
     if (p.db === 'one') out += dumbbellAt([(J.a1.w[0] + J.a2.w[0]) / 2, (J.a1.w[1] + J.a2.w[1]) / 2 + (p.dbDy ?? 4)], p.dbDeg ?? 90, 1.15);
     else { out += dumbbellAt(J.a1.w, deg); if (p.db === 'both') out += dumbbellAt(J.a2.w, deg); }
   }
+  if (p.bar) out += `<path d="M${(J.a1.w[0] - 18).toFixed(1)} ${J.a1.w[1].toFixed(1)}h36" class="pose-prop" style="stroke-width:3"/>`;
+  if (p.roller) { const ang = Math.atan2(J.l1.a[1] - J.l1.k[1], J.l1.a[0] - J.l1.k[0]) - Math.PI / 2; out += `<circle cx="${(J.l1.a[0] + Math.cos(ang) * 6).toFixed(1)}" cy="${(J.l1.a[1] + Math.sin(ang) * 6).toFixed(1)}" r="5" class="pose-prop-fill"/>`; }
   if (p.dbHip) out += dumbbellAt([J.hip[0] + 2, J.hip[1] - 7], 0, 1.15);
   return out;
 }
@@ -1152,7 +1154,7 @@ const POSES = {
   'dumbbell goblet squat': { a: { ...STAND, ua: 95, fa: -100, ua2: 85, fa2: -95, db: 'one', dbDy: -2 }, b: { foot: [88, GROUND], t: -72, th: 10, sh: 112, ua: 105, fa: -80, db: 'one', dbDy: -2 } },
   'dumbbell romanian deadlift': { a: { ...STAND, ua: 95, fa: 90, db: 'near' }, b: { foot: [72, GROUND], t: -14, th: 104, sh: 84, ua: 90, fa: 90, db: 'near' } },
   'single-leg dumbbell rdl': { a: { ...STAND, th2: 96, sh2: 98, ua: 92, fa: 92, db: 'near' }, b: { foot: [74, GROUND], t: -8, th: 100, sh: 86, th2: 178, sh2: 176, toe2: 90, ua: 90, fa: 90, db: 'near' } },
-  'dumbbell hip thrust': { a: { foot: [138, GROUND], t: -150, th: -40, sh: 96, hd: -120, ua: 28, fa: -5, dbHip: true }, b: { foot: [138, GROUND], t: 178, th: -4, sh: 96, hd: -150, ua: 8, fa: -12, dbHip: true }, props: [{ bench: [14, 152, 42] }] },
+  'dumbbell hip thrust': { a: { hip: [87, 162], t: -150, hd: -95, l1At: [134, GROUND], l1Bend: -1, a1At: [90, 154], a1Bend: 1, dbHip: true }, b: { hip: [92, 145], t: 180, hd: -75, l1At: [134, GROUND], l1Bend: -1, a1At: [95, 137], a1Bend: 1, dbHip: true }, props: [{ bench: [16, 152, 42] }] },
   'dumbbell lateral lunge': { a: { ...STAND, ua: 100, fa: -95, db: 'one', dbDy: -2 }, b: { foot: [118, GROUND], t: -70, th: 35, sh: 100, foot2: [44, GROUND], th2: 140, sh2: 150, ua: 110, fa: -70, db: 'one', dbDy: -2 } },
   'dumbbell bulgarian split squat': { a: { foot: [96, GROUND], t: -90, th: 84, sh: 92, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, b: { foot: [104, GROUND], t: -86, th: 15, sh: 98, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, props: [{ bench: [20, 158, 36] }] },
   'dumbbell calf raise': { a: { ...STAND, foot: [84, GROUND - 14], toe: 0, ua: 92, fa: 92, db: 'near' }, b: { ...STAND, foot: [84, GROUND - 22], toe: 50, ua: 92, fa: 92, db: 'near' }, props: [{ step: [78, 40, 14] }] },
@@ -1169,22 +1171,46 @@ const POSES = {
   'cable adduction': { a: { ...STAND, ua: 150, fa: 175, th2: 112, sh2: 112, toe2: 180 }, b: { ...STAND, ua: 150, fa: 175, th2: 76, sh2: 76 }, props: [{ line: [30, 80, 30, GROUND] }, { cable: ['ankle2', 30, 188] }] },
   'cable glute kickback': { a: { foot: [100, GROUND], t: -70, th: 92, sh: 92, th2: 92, sh2: 95, ua: 10, fa: 10 }, b: { foot: [100, GROUND], t: -70, th: 92, sh: 92, th2: 150, sh2: 150, toe2: 90, ua: 10, fa: 10 }, props: [{ line: [150, 60, 150, GROUND] }, { cable: ['ankle2', 150, 188] }] },
   'leg extension': { a: { hip: [70, 150], t: -84, th: 0, sh: 100, toe: 0, ua: 100, fa: 80 }, b: { hip: [70, 150], t: -84, th: 0, sh: 8, toe: -70, ua: 100, fa: 80 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [40, 92, 8, 60] }] },
-  'leg curl': { a: { hip: [56, 150], t: -100, th: 0, sh: 10, toe: -70, ua: 70, fa: 10 }, b: { hip: [56, 150], t: -100, th: 0, sh: 110, toe: 30, ua: 70, fa: 10 }, props: [{ rect: [30, 150, 56, 8] }, { rect: [28, 92, 8, 60] }] },
-  'chest press machine': { a: { hip: [70, 150], t: -88, th: 0, sh: 90, ua: 170, fa: 0 }, b: { hip: [70, 150], t: -88, th: 0, sh: 90, ua: 2, fa: 0 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [56, 86, 8, 66] }] },
+  'leg curl': { a: { hip: [96, 160], t: 180, hd: 185, th: 0, sh: 0, toe: 90, a1At: [36, 172], a1Bend: -1, roller: true }, b: { hip: [96, 160], t: 180, hd: 185, th: 0, sh: -85, toe: 0, a1At: [36, 172], a1Bend: -1, roller: true }, props: [{ bench: [24, 166, 116] }] },
+  'chest press machine': { a: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, a1At: [60, 136], a1Bend: 1, db: 'near', dbDeg: 0 }, b: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, ua: -90, fa: -90, db: 'near', dbDeg: 0 }, props: [{ bench: [28, 156, 92] }] },
   'shoulder press machine': { a: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: 170, fa: -80 }, b: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: -82, fa: -88 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [56, 80, 8, 72] }] },
-  'lat pulldown': { a: { hip: [70, 150], t: -100, th: 0, sh: 90, ua: -70, fa: -80 }, b: { hip: [70, 150], t: -100, th: 0, sh: 90, ua: 120, fa: -60 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [96, 136, 18, 8] }, { line: [110, 6, 110, 26] }] },
+  'lat pulldown': { a: { hip: [70, 150], t: -98, th: 0, sh: 90, a1At: [72, 30], a1Bend: 1, bar: true }, b: { hip: [70, 150], t: -104, th: 0, sh: 90, a1At: [80, 98], a1Bend: -1, bar: true }, props: [{ rect: [40, 150, 50, 8] }, { rect: [92, 134, 20, 8] }, { cable: ['wrist', 72, 8] }] },
   'low row': { a: { hip: [60, 168], t: -80, th: -10, sh: 30, ua: 10, fa: 5 }, b: { hip: [60, 168], t: -95, th: -10, sh: 30, ua: 160, fa: 10 }, props: [{ rect: [30, 168, 50, 8] }, { cable: ['wrist', 158, 150] }] },
-  'ab crunch machine': { a: { hip: [70, 150], t: -92, th: 0, sh: 90, ua: -60, fa: 150 }, b: { hip: [70, 150], t: -45, th: 0, sh: 90, ua: -20, fa: 160 }, props: [{ rect: [40, 150, 50, 8] }] }
+  'ab crunch machine': { a: { hip: [54, 150], t: -84, th: 90, sh: 180, toe: 90, a1At: [66, 84], a1Bend: -1 }, b: { hip: [56, 154], t: 22, hd: 70, th: 90, sh: 180, toe: 90, a1At: [104, 166], a1Bend: -1 }, props: [{ cable: ['wrist', 142, 8] }, { line: [152, 4, 152, GROUND] }] },
 };
-const POSE_ALIASES = { 'machine leg extension': 'leg extension', 'machine shoulder press': 'shoulder press machine', 'machine low row': 'low row', 'cable lat pull down wide-grip': 'lat pulldown', 'machine leg / hamstring curl prone': 'leg curl', 'mountain climber': 'mountain climbers', 'machine ab crunch': 'ab crunch machine', 'cable hip adduction': 'cable adduction', 'cable pallof press': 'pallof press', 'dumbbell standing calf raise': 'dumbbell calf raise', 'lateral lunge': 'dumbbell lateral lunge', 'dumbbell single-arm bent over row': 'dumbbell bent-over row', 'machine supine press': 'chest press machine' };
+const POSE_ALIASES = { 'machine leg extension': 'leg extension', 'machine shoulder press': 'shoulder press machine', 'machine low row': 'low row', 'cable lat pull down wide-grip': 'lat pulldown', 'machine leg / hamstring curl prone': 'leg curl', 'mountain climber': 'mountain climbers', 'machine ab crunch': 'ab crunch machine', 'cable hip adduction': 'cable adduction', 'cable pallof press': 'pallof press', 'dumbbell standing calf raise': 'dumbbell calf raise', 'lateral lunge': 'dumbbell lateral lunge', 'dumbbell single-arm bent over row': 'dumbbell bent-over row', 'machine supine press': 'chest press machine', 'dumbbell bench press': 'chest press machine', 'bench press': 'chest press machine', 'cable crunch': 'ab crunch machine' };
 function poseFor(name) {
   const n = shortName(name).toLowerCase().trim();
   return POSES[n] || POSES[POSE_ALIASES[n]] || null;
 }
+// Blend two sets of joints: every point moves in a straight line, eased.
+function lerpJoints(A, B, k) {
+  const L = (a, b) => (Array.isArray(a) ? [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] : Object.fromEntries(Object.keys(a).map((key) => [key, L(a[key], b[key])])));
+  return L(A, B);
+}
+let poseAnim = 0;
+function startPoseAnimation() {
+  cancelAnimationFrame(poseAnim);
+  const el = app.querySelector('[data-pose-anim]'); if (!el) return;
+  const P = poseFor(decodeURIComponent(el.dataset.poseAnim)); if (!P) return;
+  const Ja = poseJoints(P.a), Jb = poseJoints(P.b), props = P.props || [];
+  const ease = (x) => x * x * (3 - 2 * x), period = 2600;
+  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const t0 = performance.now();
+  const frame = (now) => {
+    if (!el.isConnected) return;
+    const ph = ((now - t0) % period) / period;
+    // hold at start, move, hold at finish, move back
+    const k = ph < 0.12 ? 0 : ph < 0.45 ? ease((ph - 0.12) / 0.33) : ph < 0.6 ? 1 : ph < 0.93 ? 1 - ease((ph - 0.6) / 0.33) : 0;
+    el.innerHTML = poseSvg(k < 0.5 ? P.a : P.b, props, 5, lerpJoints(Ja, Jb, k));
+    if (!still) poseAnim = requestAnimationFrame(frame);
+  };
+  poseAnim = requestAnimationFrame(frame);
+}
 function poseSketch(name) {
   const P = poseFor(name); if (!P) return '';
   const frame = (p, label, k) => `<figure class="pose"><svg viewBox="0 2 170 204" role="img" aria-label="${label} position">${poseSvg(p, p.props || P.props || [], k)}</svg><figcaption>${label}</figcaption></figure>`;
-  return `<div class="poses">${frame(P.a, 'Start', 3)}<span class="pose-arrow" aria-hidden="true">${ARROW}</span>${frame(P.b, 'Finish', 11)}</div>`;
+  return `<div class="frame pose-live"><svg viewBox="0 2 170 204" role="img" aria-label="Animation of the movement" data-pose-anim="${encodeURIComponent(name)}"></svg></div><div class="poses">${frame(P.a, 'Start', 3)}<span class="pose-arrow" aria-hidden="true">${ARROW}</span>${frame(P.b, 'Finish', 11)}</div>`;
 }
 
 function viewProgress() {
@@ -1349,7 +1375,7 @@ function viewSettings() {
     <section><div class="label">Backup</div>
       <p class="note">Export a copy now and then, for example to Files or iCloud Drive. iOS can clear website data for apps you don’t open for a long time.</p>
       ${button('Export backup', 'data-action="export"')}
-      <label class="pill ghost" for="import-file"><span>Import a backup or Motra export</span>${ARROW}</label>
+      <label class="pill ghost" for="import-file"><span>Import a backup</span>${ARROW}</label>
       <input id="import-file" type="file" accept="application/json,.json,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" data-action="import"></section>
     <section><div class="label">On your iPhone</div><p class="note">In Safari, tap Share, then Add to Home Screen. Lift Log then opens full screen and works offline.</p></section>
     <div class="chips"><button class="chip danger" data-action="reset">Erase all data</button></div>`;
@@ -1383,6 +1409,7 @@ function route() {
   lastPage = page;
   app.innerHTML = html;
   app.querySelectorAll('textarea.autosize').forEach(autosize);
+  startPoseAnimation();
   fitBigs();
   document.querySelectorAll('[data-tab]').forEach((a) => { const on = a.dataset.tab === tab; a.classList.toggle('active', on); a.setAttribute('aria-selected', on); });
   renderCaption();
