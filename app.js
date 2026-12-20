@@ -964,8 +964,8 @@ function viewYear(arg) {
   const maxM = Math.max(...st.months), bm = st.months.indexOf(maxM);
   const monthName = (i, opt = 'long') => new Date(year, i, 1).toLocaleDateString('en-GB', { month: opt });
   const W = 330, H = 90, gap = 5, bw = (W - gap * 11) / 12;
-  const monthBars = st.months.map((n, i) => { const h = n ? Math.max(3, (n / maxM) * H) : 0; return `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="vbar ${i === bm ? 'now' : ''}"/><text x="${(i * (bw + gap) + bw / 2).toFixed(1)}" y="${H + 16}" text-anchor="middle" class="mlabel">${'JFMAMJJASOND'[i]}</text>`; }).join('');
-  const bx = bm * (bw + gap) + bw / 2, by = H - H;
+  const monthBars = st.months.map((n, i) => { const h = n ? Math.max(3, (n / maxM) * H) : 0; return `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="vbar ${n === maxM ? 'now' : ''}"/>${n ? `<text x="${(i * (bw + gap) + bw / 2).toFixed(1)}" y="${(H - h - 6).toFixed(1)}" text-anchor="middle" class="mcount ${n === maxM ? 'top' : ''}">${n}</text>` : ''}<text x="${(i * (bw + gap) + bw / 2).toFixed(1)}" y="${H + 16}" text-anchor="middle" class="mlabel">${'JFMAMJJASOND'[i]}</text>`; }).join('');
+  const busiest = st.months.map((n, i) => n === maxM ? (st.months.filter(x => x === maxM).length > 2 ? monthName(i).slice(0, 3) : monthName(i)) : '').filter(Boolean);
   const stat = (big, small) => `<div class="ystat"><span class="ystat-n">${big}</span><span class="ystat-l">${small}</span></div>`;
   const fav = st.routines[0], favEx = st.exercises[0];
   return `
@@ -980,11 +980,9 @@ function viewYear(arg) {
       ${stat(st.best, `week${st.best === 1 ? '' : 's'} in a row`)}
     </div>
     <div class="frame chart-frame">
-      <div class="frame-head"><span>Workouts per month</span><span>busiest: ${monthName(bm)}</span></div>
-      <svg class="chart" viewBox="-4 -46 338 158" role="img" aria-label="Workouts per month">
+      <div class="frame-head"><span>Workouts per month</span><span>busiest: ${busiest.join(', ')}</span></div>
+      <svg class="chart" viewBox="-4 -20 338 132" role="img" aria-label="Workouts per month">
         <path d="M0 ${H}H${W}" class="axis-line"/>${monthBars}
-        <path class="pen" pathLength="1" d="${penCircle(bx, H - (maxM / maxM) * H - 12, 14, 9, 11)}"/>
-        <text x="${bx.toFixed(1)}" y="${H - H - 24}" text-anchor="${bx > W - 40 ? 'end' : 'middle'}" class="pen-note">${maxM}</text>
       </svg>
     </div>
     ${st.improved ? `<section><div class="label">Most improved</div>

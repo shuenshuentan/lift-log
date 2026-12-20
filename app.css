@@ -373,3 +373,6 @@ input, textarea, select { -webkit-user-select: text; user-select: text; -webkit-
 body.drag-active, body.drag-active * { cursor: grabbing; }
 body.drag-active input, body.drag-active textarea { -webkit-user-select: none; user-select: none; pointer-events: none; }
 .label .soft { color: var(--soft); }
+
+.mcount { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.mcount.top { fill: var(--ink); font-weight: 600; }
