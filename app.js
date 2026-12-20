@@ -1187,7 +1187,7 @@ function route() {
   lastPage = page;
   app.innerHTML = html;
   app.querySelectorAll('textarea.autosize').forEach(autosize);
-  app.querySelectorAll('.big-num').forEach(fitBig);
+  fitBigs();
   document.querySelectorAll('[data-tab]').forEach((a) => { const on = a.dataset.tab === tab; a.classList.toggle('active', on); a.setAttribute('aria-selected', on); });
   renderCaption();
 }
@@ -1209,6 +1209,13 @@ function fitBig(el) {
   // the browser's own measure catches anything the estimate missed
   for (let i = 0; i < 12 && el.scrollWidth > el.clientWidth + 1 && size > 36; i++) { size = Math.floor(size * Math.max(0.8, el.clientWidth / el.scrollWidth) - 1); el.style.fontSize = `${size}px`; }
   if (size === base) el.style.fontSize = '';
+}
+// weight and reps always share one size: the smaller of the two that fits
+function fitBigs() {
+  const els = [...app.querySelectorAll('.big-num')];
+  els.forEach(fitBig);
+  const sizes = els.map((el) => parseFloat(getComputedStyle(el).fontSize));
+  if (sizes.length > 1) { const min = Math.min(...sizes); els.forEach((el) => { el.style.fontSize = `${min}px`; }); }
 }
 function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }
@@ -1370,7 +1377,7 @@ document.addEventListener('input', (ev) => {
   }
   if (t.dataset.draft && draft) { draft[t.dataset.draft] = t.value.replace(/\n/g, ' '); if (t.classList.contains('autosize')) autosize(t); return; }
   if (t.classList.contains('autosize')) autosize(t);
-  if (t.classList.contains('big-num')) fitBig(t);
+  if (t.classList.contains('big-num')) fitBigs();
   if (t.dataset.ex !== undefined && draft) {
     const e = draft.exercises[+t.dataset.ex];
     if (t.dataset.key === 'repsNum') e.reps = joinReps(cleanRepNumber(t.value), splitReps(e.reps).u);
@@ -1547,5 +1554,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 route();
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => app.querySelectorAll('.big-num').forEach(fitBig));
-window.addEventListener('resize', () => app.querySelectorAll('.big-num').forEach(fitBig));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitBigs());
+window.addEventListener('resize', () => fitBigs());
