@@ -1084,6 +1084,9 @@ function poseJoints(p) {
   const neck = add(hip, v(p.t, POSE_LEN.t));
   const head = add(neck, v(p.hd ?? p.t, POSE_LEN.head + 6));
   const sho = add(hip, v(p.t, POSE_LEN.t - 4));
+  // facing you: shoulders and hips get some width
+  const sho1 = p.front ? add(sho, [-11, 2]) : sho, sho2 = p.front ? add(sho, [11, 2]) : sho;
+  const hip1 = p.front ? add(hip, [-7, 0]) : hip, hip2 = p.front ? add(hip, [7, 0]) : hip;
   // two-bone reach: put the end at a target point, bending to one side (bend 1 or -1)
   const reach = (root, target, l1, l2, bend) => {
     const dx = target[0] - root[0], dy = target[1] - root[1], d = Math.min(Math.hypot(dx, dy), l1 + l2 - 0.01);
@@ -1091,18 +1094,18 @@ function poseJoints(p) {
     const m = [root[0] + Math.cos(a + bend * c) * l1, root[1] + Math.sin(a + bend * c) * l1];
     return [m, [root[0] + Math.cos(a) * d, root[1] + Math.sin(a) * d]];
   };
-  const leg = (th, sh, toe, at, bend = -1) => {
-    if (at) { const [k, a] = reach(hip, at, POSE_LEN.th, POSE_LEN.sh, bend); return { k, a, toe: add(a, v(toe, 10)) }; }
-    const k = add(hip, v(th, POSE_LEN.th)), a = add(k, v(sh, POSE_LEN.sh)); return { k, a, toe: add(a, v(toe, 10)) };
+  const leg = (th, sh, toe, at, bend = -1, h = hip) => {
+    if (at) { const [k, a] = reach(h, at, POSE_LEN.th, POSE_LEN.sh, bend); return { h, k, a, toe: add(a, v(toe, 10)) }; }
+    const k = add(h, v(th, POSE_LEN.th)), a = add(k, v(sh, POSE_LEN.sh)); return { h, k, a, toe: add(a, v(toe, 10)) };
   };
-  const arm = (ua, fa, at, bend = 1) => {
-    if (at) { const [e, w] = reach(sho, at, POSE_LEN.ua, POSE_LEN.fa, bend); return { e, w }; }
-    const e = add(sho, v(ua, POSE_LEN.ua)); return { e, w: add(e, v(fa, POSE_LEN.fa)) };
+  const arm = (ua, fa, at, bend = 1, s0 = sho) => {
+    if (at) { const [e, w] = reach(s0, at, POSE_LEN.ua, POSE_LEN.fa, bend); return { s: s0, e, w }; }
+    const e = add(s0, v(ua, POSE_LEN.ua)); return { s: s0, e, w: add(e, v(fa, POSE_LEN.fa)) };
   };
   return {
     hip, neck, head, sho,
-    l1: leg(p.th, p.sh, p.toe ?? 0, p.l1At, p.l1Bend), l2: leg(th2, sh2, p.toe2 ?? p.toe ?? 0, p.l2At, p.l2Bend),
-    a1: arm(p.ua, p.fa, p.a1At, p.a1Bend), a2: arm(p.ua2 ?? p.ua, p.fa2 ?? p.fa, p.a2At ?? p.a1At, p.a2Bend ?? p.a1Bend)
+    l1: leg(p.th, p.sh, p.toe ?? 0, p.l1At, p.l1Bend, hip1), l2: leg(th2, sh2, p.toe2 ?? p.toe ?? 0, p.l2At, p.l2Bend, hip2),
+    a1: arm(p.ua, p.fa, p.a1At, p.a1Bend, sho1), a2: arm(p.ua2 ?? p.ua, p.fa2 ?? p.fa, p.a2At ?? p.a1At, p.a2Bend ?? p.a1Bend, sho2)
   };
 }
 // a slightly wobbly pen line through the points
@@ -1128,14 +1131,16 @@ function poseSvg(p, props = [], seed = 1, joints = null) {
   let out = `<path d="M6 ${GROUND}H164" class="pose-ground"/>`;
   props.forEach((pr) => {
     if (pr.bench) { const [x, y, w] = pr.bench; out += `<path d="M${x} ${y}h${w}M${x + 6} ${y}V${GROUND}M${x + w - 6} ${y}V${GROUND}" class="pose-prop"/><rect x="${x}" y="${y - 5}" width="${w}" height="5" rx="2" class="pose-prop-fill"/>`; }
+    if (pr.vbench) { const [x1, y1, xm, ym, x2, y2] = pr.vbench; out += `<path d="M${x1} ${y1}L${xm} ${ym}L${x2} ${y2}" class="pose-prop" style="stroke-width:5"/><path d="M${x1 + 8} ${y1 + (ym - y1) * 8 / (xm - x1)}V${GROUND}M${x2 - 8} ${y2 + (ym - y2) * 8 / (x2 - xm)}V${GROUND}" class="pose-prop"/>`; }
     if (pr.rect) { const [x, y, w, h] = pr.rect; out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" class="pose-prop-fill"/>`; }
     if (pr.line) out += `<path d="M${pr.line.slice(0, 2).join(' ')}L${pr.line.slice(2).join(' ')}" class="pose-prop"/>`;
     if (pr.cable) { const w = pr.cable[0] === 'ankle' ? J.l1.a : pr.cable[0] === 'ankle2' ? J.l2.a : pr.cable[0] === 'chest' ? [(J.a1.w[0] + J.a2.w[0]) / 2, (J.a1.w[1] + J.a2.w[1]) / 2] : J.a1.w; out += `<path d="M${w[0].toFixed(1)} ${w[1].toFixed(1)}L${pr.cable[1]} ${pr.cable[2]}" class="pose-cable"/><circle cx="${pr.cable[1]}" cy="${pr.cable[2]}" r="3.5" class="pose-prop-fill"/>`; }
     if (pr.step) { const [x, w, h] = pr.step; out += `<rect x="${x}" y="${GROUND - h}" width="${w}" height="${h}" class="pose-prop-fill"/>`; }
   });
   // far side first, lighter
-  out += limb([J.hip, J.l2.k, J.l2.a, J.l2.toe], 2, true) + limb([J.sho, J.a2.e, J.a2.w], 4, true);
-  out += limb([J.hip, J.neck], 0) + limb([J.hip, J.l1.k, J.l1.a, J.l1.toe], 1) + limb([J.sho, J.a1.e, J.a1.w], 3);
+  out += limb([J.l2.h, J.l2.k, J.l2.a, J.l2.toe], 2, !p.front) + limb([J.a2.s, J.a2.e, J.a2.w], 4, !p.front);
+  out += limb([J.hip, J.neck], 0) + limb([J.l1.h, J.l1.k, J.l1.a, J.l1.toe], 1) + limb([J.a1.s, J.a1.e, J.a1.w], 3);
+  if (p.front) out += limb([J.a1.s, J.a2.s], 5) + limb([J.l1.h, J.l2.h], 6);
   out += `<path d="${penCircle(J.head[0], J.head[1], POSE_LEN.head, POSE_LEN.head * 1.08, seed + 7, 1.06)}" class="pose-line"/>`;
   if (p.db) {
     const deg = p.dbDeg ?? 0;
@@ -1150,12 +1155,12 @@ function poseSvg(p, props = [], seed = 1, joints = null) {
 // start (a) and finish (b) for each exercise; props are shared by both frames unless given per frame
 const STAND = { foot: [84, GROUND], t: -90, th: 90, sh: 90, ua: 92, fa: 92 };
 const POSES = {
-  'dumbbell sumo squat': { a: { ...STAND, ua: 100, fa: 95, ua2: 80, fa2: 85, db: 'one', th2: 98, sh2: 92, toe2: 180 }, b: { foot: [84, GROUND], t: -75, th: 18, sh: 108, th2: 38, sh2: 100, toe2: 180, ua: 98, fa: 92, ua2: 84, fa2: 88, db: 'one' } },
+  'dumbbell sumo squat': { a: { front: true, hip: [86, 116], t: -90, l1At: [62, GROUND], l1Bend: -1, toe: 205, l2At: [110, GROUND], l2Bend: 1, toe2: -25, a1At: [84, 116], a1Bend: -1, a2At: [88, 116], a2Bend: 1, db: 'one' }, b: { front: true, hip: [86, 146], t: -90, l1At: [62, GROUND], l1Bend: 1, toe: 205, l2At: [110, GROUND], l2Bend: -1, toe2: -25, a1At: [84, 146], a1Bend: -1, a2At: [88, 146], a2Bend: 1, db: 'one' } },
   'dumbbell goblet squat': { a: { ...STAND, ua: 95, fa: -100, ua2: 85, fa2: -95, db: 'one', dbDy: -2 }, b: { foot: [88, GROUND], t: -72, th: 10, sh: 112, ua: 105, fa: -80, db: 'one', dbDy: -2 } },
-  'dumbbell romanian deadlift': { a: { ...STAND, ua: 95, fa: 90, db: 'near' }, b: { foot: [72, GROUND], t: -14, th: 104, sh: 84, ua: 90, fa: 90, db: 'near' } },
+  'dumbbell romanian deadlift': { a: { foot: [84, GROUND], t: -88, th: 86, sh: 96, ua: 92, fa: 90, db: 'near' }, b: { foot: [86, GROUND], t: -40, th: 66, sh: 102, ua: 104, fa: 98, db: 'near' } },
   'single-leg dumbbell rdl': { a: { ...STAND, th2: 96, sh2: 98, ua: 92, fa: 92, db: 'near' }, b: { foot: [74, GROUND], t: -8, th: 100, sh: 86, th2: 178, sh2: 176, toe2: 90, ua: 90, fa: 90, db: 'near' } },
   'dumbbell hip thrust': { a: { hip: [87, 162], t: -150, hd: -95, l1At: [134, GROUND], l1Bend: -1, a1At: [90, 154], a1Bend: 1, dbHip: true }, b: { hip: [92, 145], t: 180, hd: -75, l1At: [134, GROUND], l1Bend: -1, a1At: [95, 137], a1Bend: 1, dbHip: true }, props: [{ bench: [16, 152, 42] }] },
-  'dumbbell lateral lunge': { a: { ...STAND, ua: 100, fa: -95, db: 'one', dbDy: -2 }, b: { foot: [118, GROUND], t: -70, th: 35, sh: 100, foot2: [44, GROUND], th2: 140, sh2: 150, ua: 110, fa: -70, db: 'one', dbDy: -2 } },
+  'dumbbell lateral lunge': { a: { front: true, hip: [86, 116], t: -90, l1At: [74, GROUND], l1Bend: 1, toe: 180, l2At: [98, GROUND], l2Bend: -1, toe2: 0, a1At: [84, 86], a1Bend: -1, a2At: [88, 86], a2Bend: 1, db: 'one', dbDy: -2 }, b: { front: true, hip: [62, 146], t: -98, l1At: [34, GROUND], l1Bend: 1, toe: 180, l2At: [134, GROUND], l2Bend: 1, toe2: 0, a1At: [56, 116], a1Bend: -1, a2At: [60, 116], a2Bend: 1, db: 'one', dbDy: -2 } },
   'dumbbell bulgarian split squat': { a: { foot: [96, GROUND], t: -90, th: 84, sh: 92, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, b: { foot: [104, GROUND], t: -86, th: 15, sh: 98, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, props: [{ bench: [20, 158, 36] }] },
   'dumbbell calf raise': { a: { ...STAND, foot: [84, GROUND - 14], toe: 0, ua: 92, fa: 92, db: 'near' }, b: { ...STAND, foot: [84, GROUND - 22], toe: 50, ua: 92, fa: 92, db: 'near' }, props: [{ step: [78, 40, 14] }] },
   'dumbbell swing': { a: { foot: [70, GROUND], t: -20, th: 102, sh: 84, ua: 120, fa: 125, db: 'one', dbDeg: 90 }, b: { ...STAND, ua: 0, fa: 0, db: 'one', dbDeg: 90 } },
@@ -1168,10 +1173,10 @@ const POSES = {
   'side plank': { a: { hip: [82, 182], t: -3, th: 177, sh: 178, toe: 90, ua: 92, fa: 92 }, b: { hip: [82, 164], t: -16, th: 172, sh: 172, toe: 90, ua: 100, fa: 0, ua2: -80, fa2: -90 } },
   'dead bug': { a: { hip: [96, 186], t: 180, hd: 180, th: -90, sh: 0, toe: -90, ua: -90, fa: -90 }, b: { hip: [96, 186], t: 180, hd: 180, th: -90, sh: 0, toe: -90, ua: -90, fa: -90, th2: -10, sh2: -2, toe2: -60, ua2: 175, fa2: 178 } },
   'pallof press': { a: { ...STAND, ua: 115, fa: -40, ua2: 112, fa2: -35 }, b: { ...STAND, ua: 0, fa: 0, ua2: 2, fa2: 2 }, props: [{ cable: ['chest', 18, 118] }, { line: [18, 60, 18, GROUND] }] },
-  'cable adduction': { a: { ...STAND, ua: 150, fa: 175, th2: 112, sh2: 112, toe2: 180 }, b: { ...STAND, ua: 150, fa: 175, th2: 76, sh2: 76 }, props: [{ line: [30, 80, 30, GROUND] }, { cable: ['ankle2', 30, 188] }] },
+  'cable adduction': { a: { ...STAND, ua: 150, fa: 175, th2: 112, sh2: 112, toe2: 180 }, b: { ...STAND, ua: 150, fa: 175, th2: 76, sh2: 76 }, props: [{ rect: [22, 6, 12, 190] }, { cable: ['ankle2', 34, 188] }] },
   'cable glute kickback': { a: { foot: [100, GROUND], t: -70, th: 92, sh: 92, th2: 92, sh2: 95, ua: 10, fa: 10 }, b: { foot: [100, GROUND], t: -70, th: 92, sh: 92, th2: 150, sh2: 150, toe2: 90, ua: 10, fa: 10 }, props: [{ line: [150, 60, 150, GROUND] }, { cable: ['ankle2', 150, 188] }] },
   'leg extension': { a: { hip: [70, 150], t: -84, th: 0, sh: 100, toe: 0, ua: 100, fa: 80 }, b: { hip: [70, 150], t: -84, th: 0, sh: 8, toe: -70, ua: 100, fa: 80 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [40, 92, 8, 60] }] },
-  'leg curl': { a: { hip: [96, 160], t: 180, hd: 185, th: 0, sh: 0, toe: 90, a1At: [36, 172], a1Bend: -1, roller: true }, b: { hip: [96, 160], t: 180, hd: 185, th: 0, sh: -85, toe: 0, a1At: [36, 172], a1Bend: -1, roller: true }, props: [{ bench: [24, 166, 116] }] },
+  'leg curl': { a: { hip: [92, 148], t: 168, hd: 175, th: 8, sh: 8, toe: 90, a1At: [34, 172], a1Bend: -1, roller: true }, b: { hip: [92, 148], t: 168, hd: 175, th: 8, sh: -80, toe: 0, a1At: [34, 172], a1Bend: -1, roller: true }, props: [{ vbench: [26, 166, 92, 152, 150, 166] }] },
   'chest press machine': { a: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, a1At: [60, 136], a1Bend: 1, db: 'near', dbDeg: 0 }, b: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, ua: -90, fa: -90, db: 'near', dbDeg: 0 }, props: [{ bench: [28, 156, 92] }] },
   'shoulder press machine': { a: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: 170, fa: -80 }, b: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: -82, fa: -88 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [56, 80, 8, 72] }] },
   'lat pulldown': { a: { hip: [70, 150], t: -98, th: 0, sh: 90, a1At: [72, 30], a1Bend: 1, bar: true }, b: { hip: [70, 150], t: -104, th: 0, sh: 90, a1At: [80, 98], a1Bend: -1, bar: true }, props: [{ rect: [40, 150, 50, 8] }, { rect: [92, 134, 20, 8] }, { cable: ['wrist', 72, 8] }] },
