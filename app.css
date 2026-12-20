@@ -338,3 +338,7 @@ html, body { overflow-x: hidden; }
 .ex-picker { justify-content: space-between; border-bottom: 1px solid var(--ink); padding: 8px 0; width: 100%; }
 .ex-picker select { font-size: 22px; letter-spacing: -0.03em; flex: 1; }
 .ex-picker svg { width: 18px; height: 18px; flex: none; }
+/* the weight gets a little more room than reps, since it often has a decimal */
+.focus .big-field:first-child { flex: 1.25; }
+.focus { gap: 16px; }
+.focus { align-items: flex-end; }

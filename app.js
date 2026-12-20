@@ -1187,10 +1187,29 @@ function route() {
   lastPage = page;
   app.innerHTML = html;
   app.querySelectorAll('textarea.autosize').forEach(autosize);
+  app.querySelectorAll('.big-num').forEach(fitBig);
   document.querySelectorAll('[data-tab]').forEach((a) => { const on = a.dataset.tab === tab; a.classList.toggle('active', on); a.setAttribute('aria-selected', on); });
   renderCaption();
 }
 // Wrapping text fields grow to fit their text
+// Big weight/reps numbers shrink to fit their half of the screen (e.g. "122.5" or "30–45")
+const fitCanvas = document.createElement('canvas').getContext('2d');
+function fitBig(el) {
+  el.style.fontSize = '';
+  const cs = getComputedStyle(el), base = parseFloat(cs.fontSize);
+  const text = el.value || el.placeholder || '';
+  fitCanvas.font = `${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+  const ls = parseFloat(cs.letterSpacing) || 0;
+  const w = fitCanvas.measureText(text).width + ls * text.length + 6;
+  const room = el.clientWidth;
+  if (!room) return;
+  let size = base;
+  if (w > room) size = Math.floor(base * room / w);
+  el.style.fontSize = `${size}px`;
+  // the browser's own measure catches anything the estimate missed
+  for (let i = 0; i < 12 && el.scrollWidth > el.clientWidth + 1 && size > 36; i++) { size = Math.floor(size * Math.max(0.8, el.clientWidth / el.scrollWidth) - 1); el.style.fontSize = `${size}px`; }
+  if (size === base) el.style.fontSize = '';
+}
 function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }
 window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
@@ -1351,6 +1370,7 @@ document.addEventListener('input', (ev) => {
   }
   if (t.dataset.draft && draft) { draft[t.dataset.draft] = t.value.replace(/\n/g, ' '); if (t.classList.contains('autosize')) autosize(t); return; }
   if (t.classList.contains('autosize')) autosize(t);
+  if (t.classList.contains('big-num')) fitBig(t);
   if (t.dataset.ex !== undefined && draft) {
     const e = draft.exercises[+t.dataset.ex];
     if (t.dataset.key === 'repsNum') e.reps = joinReps(cleanRepNumber(t.value), splitReps(e.reps).u);
@@ -1527,3 +1547,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 route();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => app.querySelectorAll('.big-num').forEach(fitBig));
+window.addEventListener('resize', () => app.querySelectorAll('.big-num').forEach(fitBig));
