@@ -686,15 +686,14 @@ function viewRoutineEdit(id) {
     <div class="field"><label for="r-folder">Folder</label><input id="r-folder" class="line-input" data-draft="folder" value="${esc(d.folder)}" placeholder="optional, e.g. Push / Pull / Legs" list="folders" autocomplete="off">
       <datalist id="folders">${[...new Set(db.routines.map((r) => r.folder).filter(Boolean))].map((f) => `<option value="${esc(f)}">`).join('')}</datalist></div>
     ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
-    <section><div class="label">Exercises</div>
+    <section><div class="label">Exercises <span class="soft">· press and hold one to move it</span></div>
     ${d.exercises.map((e, i) => `
-      <div class="ex-edit">
+      <div class="ex-edit" data-drag="${i}">
         <div class="ex-edit-top">
-          <span class="ex-n">${i + 1}</span>
+          <span class="ex-n" aria-label="Exercise ${i + 1}. Press and hold to move">${i + 1}</span>
           ${e.name ? `<textarea class="line-input big autosize" rows="1" data-ex="${i}" data-key="name" aria-label="Exercise ${i + 1} name">${esc(e.name)}</textarea>`
             : `<input class="line-input big" data-ex="${i}" data-key="name" value="" placeholder="Exercise name" list="exnames" aria-label="Exercise ${i + 1} name" autocomplete="off">`}
           ${e.name ? `<a class="icon-plain how-btn" href="#/howto/${encodeURIComponent(e.name)}" aria-label="How to do ${esc(e.name)}"><span class="how-i">?</span></a>` : ''}
-          <button class="icon-plain" data-action="ex-up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${icon.up}</button>
           <button class="icon-plain" data-action="ex-remove" data-i="${i}" aria-label="Remove exercise">${icon.x}</button>
         </div>
         <div class="ex-nums">
@@ -1648,6 +1647,74 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id === 'new-ex') { ev.preventDefault(); document.querySelector('[data-action="w-ex-add"]').click(); }
   if (ev.key === 'Enter' && (ev.target.classList.contains('big-num') || ev.target.dataset.setting || ev.target.tagName === 'TEXTAREA')) { ev.preventDefault(); ev.target.blur(); }
 });
+
+/* ---------- press and hold to reorder exercises in the routine editor ---------- */
+(() => {
+  let timer = null, drag = null, startY = 0, startX = 0, lastY = 0, scroll0 = 0, raf = 0;
+  const point = (e) => (e.touches ? e.touches[0] : e);
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  const begin = (item) => {
+    const items = [...app.querySelectorAll('[data-drag]')];
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    window.getSelection && window.getSelection().removeAllRanges();
+    drag = { item, from: +item.dataset.drag, to: +item.dataset.drag, items, mids: items.map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; }), h: item.getBoundingClientRect().height };
+    item.classList.add('dragging');
+    document.body.classList.add('drag-active');
+    if (navigator.vibrate) navigator.vibrate(15);
+    scroll0 = window.scrollY; lastY = startY;
+    // scroll the page when you hold near the top or bottom edge
+    const tick = () => {
+      if (!drag) return;
+      const edge = 120, H = window.innerHeight;
+      const v = lastY > H - edge - 90 ? 9 : lastY < edge ? -9 : 0;
+      if (v) { window.scrollBy(0, v); move(lastY); }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  };
+  const move = (y) => {
+    lastY = y;
+    const dy = y - startY + (window.scrollY - scroll0);
+    drag.item.style.transform = `translateY(${dy}px)`;
+    const cy = drag.mids[drag.from] + dy;
+    let to = drag.from;
+    drag.mids.forEach((m, i) => { if (i < drag.from && cy < m) to = Math.min(to, i); if (i > drag.from && cy > m) to = Math.max(to, i); });
+    drag.to = to;
+    drag.items.forEach((el, i) => {
+      if (i === drag.from) return;
+      const shift = drag.from < to && i > drag.from && i <= to ? -drag.h : drag.from > to && i < drag.from && i >= to ? drag.h : 0;
+      el.style.transform = shift ? `translateY(${shift}px)` : '';
+    });
+  };
+  const end = () => {
+    cancel();
+    if (!drag) return;
+    cancelAnimationFrame(raf);
+    const { from, to } = drag;
+    drag.items.forEach((el) => { el.style.transform = ''; });
+    drag.item.classList.remove('dragging');
+    document.body.classList.remove('drag-active');
+    drag = null;
+    if (draft && from !== to) { const x = draft.exercises.splice(from, 1)[0]; draft.exercises.splice(to, 0, x); rerender(); }
+  };
+  const down = (e) => {
+    const item = e.target.closest && e.target.closest('[data-drag]');
+    if (!item || !draft || e.target.closest('button, a, .mchips')) return;
+    const pt = point(e); startY = pt.clientY; startX = pt.clientX;
+    cancel(); timer = setTimeout(() => begin(item), 420);
+  };
+  const moveH = (e) => {
+    const pt = point(e);
+    if (drag) { e.preventDefault(); move(pt.clientY); return; }
+    if (timer && Math.hypot(pt.clientX - startX, pt.clientY - startY) > 8) cancel();
+  };
+  document.addEventListener('touchstart', down, { passive: true });
+  document.addEventListener('touchmove', moveH, { passive: false });
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+  document.addEventListener('mousedown', down); document.addEventListener('mousemove', moveH); document.addEventListener('mouseup', end);
+  // the long press shouldn't open the iOS text menu while dragging
+  document.addEventListener('contextmenu', (e) => { if (drag || timer) e.preventDefault(); });
+})();
 
 /* ---------- backup ---------- */
 async function exportData() {

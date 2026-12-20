@@ -364,3 +364,12 @@ html, body { overflow-x: hidden; }
 .pose-live { padding: 10px 30px 4px; align-items: center; }
 .pose-live svg { width: 100%; max-width: 300px; height: auto; display: block; color: var(--ink); }
 .poses.hold .pose { max-width: 70%; margin: 0 auto; }
+/* no text highlighting on long press, except where you type */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* dragging exercises in the routine editor */
+.ex-edit { transition: transform .18s ease; background: var(--bg); position: relative; }
+.ex-edit.dragging { transition: none; z-index: 5; box-shadow: 0 10px 30px rgba(0,0,0,.18); border-radius: 6px; }
+body.drag-active, body.drag-active * { cursor: grabbing; }
+body.drag-active input, body.drag-active textarea { -webkit-user-select: none; user-select: none; pointer-events: none; }
+.label .soft { color: var(--soft); }
