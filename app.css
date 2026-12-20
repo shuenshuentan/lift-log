@@ -363,3 +363,4 @@ html, body { overflow-x: hidden; }
 .how-btn { display: inline-grid; place-items: center; text-decoration: none; } .how-btn .how-i { transform: none; width: 22px; height: 22px; font-size: 13px; }
 .pose-live { padding: 10px 30px 4px; align-items: center; }
 .pose-live svg { width: 100%; max-width: 300px; height: auto; display: block; color: var(--ink); }
+.poses.hold .pose { max-width: 70%; margin: 0 auto; }

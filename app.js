@@ -129,6 +129,13 @@ const MUSCLES = [
 const MUSCLE_NAMES = MUSCLES.map((m) => m[0]);
 // Keyword rules, checked in order: [words to look for, primary muscles, secondary muscles]
 const MUSCLE_RULES = [
+  [['swing'], ['Glutes', 'Hamstrings'], ['Lower back', 'Shoulders', 'Abs']],
+  [['thruster'], ['Quads', 'Shoulders'], ['Glutes', 'Triceps', 'Abs']],
+  [['skater'], ['Glutes', 'Quads'], ['Calves', 'Abs']],
+  [['mountain climber'], ['Abs'], ['Shoulders', 'Quads']],
+  [['dead bug'], ['Abs'], []],
+  [['pallof'], ['Abs'], ['Shoulders']],
+  [['adduction', 'adductor'], ['Quads'], ['Glutes']],
   [['romanian', 'rdl', 'stiff leg', 'stiff-leg', 'good morning'], ['Hamstrings', 'Glutes'], ['Lower back']],
   [['back extension', 'hyperextension'], ['Lower back'], ['Glutes', 'Hamstrings']],
   [['leg extension'], ['Quads'], []],
@@ -1166,11 +1173,11 @@ const POSES = {
   'dumbbell swing': { a: { foot: [70, GROUND], t: -20, th: 102, sh: 84, ua: 120, fa: 125, db: 'one', dbDeg: 90 }, b: { ...STAND, ua: 0, fa: 0, db: 'one', dbDeg: 90 } },
   'dumbbell thrusters': { a: { foot: [88, GROUND], t: -72, th: 10, sh: 112, ua: 100, fa: -95, ua2: 95, fa2: -90, db: 'both' }, b: { ...STAND, ua: -80, fa: -84, ua2: -84, fa2: -86, db: 'both' } },
   'dumbbell bent-over row': { a: { foot: [92, GROUND], t: -40, th: 100, sh: 84, ua: 90, fa: 90, db: 'near' }, b: { foot: [92, GROUND], t: -40, th: 100, sh: 84, ua: 168, fa: 80, db: 'near' } },
-  'skater hops': { a: { foot: [70, GROUND], t: -70, th: 70, sh: 110, th2: 130, sh2: 160, toe2: 180, ua: 40, fa: 20, ua2: 140, fa2: 160 }, b: { foot: [110, GROUND], t: -70, th: 70, sh: 110, th2: 130, sh2: 160, toe2: 180, ua: 140, fa: 160, ua2: 40, fa2: 20 } },
+  'skater hops': { a: { foot: [64, GROUND], t: -70, th: 70, sh: 110, th2: 130, sh2: 160, toe2: 180, ua: 40, fa: 20, ua2: 140, fa2: 160 }, b: { foot: [112, GROUND], t: -70, th: 70, sh: 110, th2: 130, sh2: 160, toe2: 180, ua: 140, fa: 160, ua2: 40, fa2: 20 }, arc: 34 },
   'mountain climbers': { a: { hip: [78, 150], t: -18, th: 162, sh: 166, toe: 90, ua: 90, fa: 90, th2: 162, sh2: 166, toe2: 90 }, b: { hip: [78, 150], t: -18, l1At: [108, 186], l1Bend: -1, toe: 90, ua: 90, fa: 90, th2: 162, sh2: 166, toe2: 90 } },
-  'push-ups': { a: { hip: [80, 144], t: -14, th: 168, sh: 170, toe: 90, ua: 95, fa: 90 }, b: { hip: [80, 168], t: -6, th: 172, sh: 174, toe: 90, ua: 160, fa: 60 } },
-  'plank': { a: { hip: [82, 166], t: -6, th: 174, sh: 174, toe: 90, ua: 100, fa: 0 }, b: { hip: [82, 166], t: -6, th: 174, sh: 174, toe: 90, ua: 100, fa: 0 } },
-  'side plank': { a: { hip: [82, 182], t: -3, th: 177, sh: 178, toe: 90, ua: 92, fa: 92 }, b: { hip: [82, 164], t: -16, th: 172, sh: 172, toe: 90, ua: 100, fa: 0, ua2: -80, fa2: -90 } },
+  'push-ups': { a: { foot: [-4, 192], t: -22, th: 158, sh: 158, toe: 90, a1At: [120, 195], a1Bend: -1 }, b: { foot: [-4, 192], t: -8, th: 172, sh: 172, toe: 90, a1At: [120, 195], a1Bend: -1 } },
+  'plank': { a: { foot: [-6, 192], t: -8, th: 172, sh: 172, toe: 90, ua: 92, fa: 0 }, hold: true },
+  'side plank': { a: { foot: [-2, 192], t: -16, th: 164, sh: 164, toe: 90, ua: 100, fa: 0, ua2: -80, fa2: -90 }, hold: true },
   'dead bug': { a: { hip: [96, 186], t: 180, hd: 180, th: -90, sh: 0, toe: -90, ua: -90, fa: -90 }, b: { hip: [96, 186], t: 180, hd: 180, th: -90, sh: 0, toe: -90, ua: -90, fa: -90, th2: -10, sh2: -2, toe2: -60, ua2: 175, fa2: 178 } },
   'pallof press': { a: { ...STAND, ua: 115, fa: -40, ua2: 112, fa2: -35 }, b: { ...STAND, ua: 0, fa: 0, ua2: 2, fa2: 2 }, props: [{ cable: ['chest', 18, 118] }, { line: [18, 60, 18, GROUND] }] },
   'cable adduction': { a: { ...STAND, ua: 150, fa: 175, th2: 112, sh2: 112, toe2: 180 }, b: { ...STAND, ua: 150, fa: 175, th2: 76, sh2: 76 }, props: [{ rect: [22, 6, 12, 190] }, { cable: ['ankle2', 34, 188] }] },
@@ -1179,8 +1186,8 @@ const POSES = {
   'leg curl': { a: { hip: [92, 148], t: 168, hd: 175, th: 8, sh: 8, toe: 90, a1At: [34, 172], a1Bend: -1, roller: true }, b: { hip: [92, 148], t: 168, hd: 175, th: 8, sh: -80, toe: 0, a1At: [34, 172], a1Bend: -1, roller: true }, props: [{ vbench: [26, 166, 92, 152, 150, 166] }] },
   'chest press machine': { a: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, a1At: [60, 136], a1Bend: 1, db: 'near', dbDeg: 0 }, b: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, ua: -90, fa: -90, db: 'near', dbDeg: 0 }, props: [{ bench: [28, 156, 92] }] },
   'shoulder press machine': { a: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: 170, fa: -80 }, b: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: -82, fa: -88 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [56, 80, 8, 72] }] },
-  'lat pulldown': { a: { hip: [70, 150], t: -98, th: 0, sh: 90, a1At: [72, 30], a1Bend: 1, bar: true }, b: { hip: [70, 150], t: -104, th: 0, sh: 90, a1At: [80, 98], a1Bend: -1, bar: true }, props: [{ rect: [40, 150, 50, 8] }, { rect: [92, 134, 20, 8] }, { cable: ['wrist', 72, 8] }] },
-  'low row': { a: { hip: [60, 168], t: -80, th: -10, sh: 30, ua: 10, fa: 5 }, b: { hip: [60, 168], t: -95, th: -10, sh: 30, ua: 160, fa: 10 }, props: [{ rect: [30, 168, 50, 8] }, { cable: ['wrist', 158, 150] }] },
+  'lat pulldown': { a: { hip: [70, 150], t: -98, th: 0, sh: 90, a1At: [72, 30], a1Bend: 1, bar: true }, b: { hip: [70, 150], t: -104, th: 0, sh: 90, a1At: [80, 96], a1Bend: 1, bar: true }, props: [{ rect: [40, 150, 50, 8] }, { rect: [92, 134, 20, 8] }, { cable: ['wrist', 72, 8] }] },
+  'low row': { a: { hip: [56, 168], t: -76, th: -40, sh: 40, a1At: [124, 150], a1Bend: 1 }, b: { hip: [56, 168], t: -96, th: -40, sh: 40, ua: 150, fa: 0 }, props: [{ rect: [26, 168, 50, 8] }, { rect: [118, 160, 8, 30] }, { cable: ['wrist', 158, 150] }] },
   'ab crunch machine': { a: { hip: [54, 150], t: -84, th: 90, sh: 180, toe: 90, a1At: [66, 84], a1Bend: -1 }, b: { hip: [56, 154], t: 22, hd: 70, th: 90, sh: 180, toe: 90, a1At: [104, 166], a1Bend: -1 }, props: [{ cable: ['wrist', 142, 8] }, { line: [152, 4, 152, GROUND] }] },
 };
 const POSE_ALIASES = { 'machine leg extension': 'leg extension', 'machine shoulder press': 'shoulder press machine', 'machine low row': 'low row', 'cable lat pull down wide-grip': 'lat pulldown', 'machine leg / hamstring curl prone': 'leg curl', 'mountain climber': 'mountain climbers', 'machine ab crunch': 'ab crunch machine', 'cable hip adduction': 'cable adduction', 'cable pallof press': 'pallof press', 'dumbbell standing calf raise': 'dumbbell calf raise', 'lateral lunge': 'dumbbell lateral lunge', 'dumbbell single-arm bent over row': 'dumbbell bent-over row', 'machine supine press': 'chest press machine', 'dumbbell bench press': 'chest press machine', 'bench press': 'chest press machine', 'cable crunch': 'ab crunch machine' };
@@ -1207,7 +1214,10 @@ function startPoseAnimation() {
     const ph = ((now - t0) % period) / period;
     // hold at start, move, hold at finish, move back
     const k = ph < 0.12 ? 0 : ph < 0.45 ? ease((ph - 0.12) / 0.33) : ph < 0.6 ? 1 : ph < 0.93 ? 1 - ease((ph - 0.6) / 0.33) : 0;
-    el.innerHTML = poseSvg(k < 0.5 ? P.a : P.b, props, 5, lerpJoints(Ja, Jb, k));
+    let J = lerpJoints(Ja, Jb, k);
+    // a hop: lift everything along an arc on the way across
+    if (P.arc) { const lift = Math.sin(Math.PI * k) * P.arc; J = lerpJoints(J, J, 0); const up = (o) => (Array.isArray(o) ? [o[0], o[1] - lift] : Object.fromEntries(Object.entries(o).map(([q, w]) => [q, up(w)]))); J = up(J); }
+    el.innerHTML = poseSvg(k < 0.5 ? P.a : P.b, props, 5, J);
     if (!still) poseAnim = requestAnimationFrame(frame);
   };
   poseAnim = requestAnimationFrame(frame);
@@ -1215,6 +1225,7 @@ function startPoseAnimation() {
 function poseSketch(name) {
   const P = poseFor(name); if (!P) return '';
   const frame = (p, label, k) => `<figure class="pose"><svg viewBox="0 2 170 204" role="img" aria-label="${label} position">${poseSvg(p, p.props || P.props || [], k)}</svg><figcaption>${label}</figcaption></figure>`;
+  if (P.hold) return `<div class="poses hold">${frame(P.a, 'Hold this position', 3)}</div>`;
   return `<div class="frame pose-live"><svg viewBox="0 2 170 204" role="img" aria-label="Animation of the movement" data-pose-anim="${encodeURIComponent(name)}"></svg></div><div class="poses">${frame(P.a, 'Start', 3)}<span class="pose-arrow" aria-hidden="true">${ARROW}</span>${frame(P.b, 'Finish', 11)}</div>`;
 }
 
