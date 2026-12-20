@@ -1145,7 +1145,7 @@ function poseSvg(p, props = [], seed = 1, joints = null) {
     if (pr.step) { const [x, w, h] = pr.step; out += `<rect x="${x}" y="${GROUND - h}" width="${w}" height="${h}" class="pose-prop-fill"/>`; }
   });
   // far side first, lighter
-  out += limb([J.l2.h, J.l2.k, J.l2.a, J.l2.toe], 2, !p.front) + limb([J.a2.s, J.a2.e, J.a2.w], 4, !p.front);
+  out += limb([J.l2.h, J.l2.k, J.l2.a, J.l2.toe], 2, true) + limb([J.a2.s, J.a2.e, J.a2.w], 4, true);
   out += limb([J.hip, J.neck], 0) + limb([J.l1.h, J.l1.k, J.l1.a, J.l1.toe], 1) + limb([J.a1.s, J.a1.e, J.a1.w], 3);
   if (p.front) out += limb([J.a1.s, J.a2.s], 5) + limb([J.l1.h, J.l2.h], 6);
   out += `<path d="${penCircle(J.head[0], J.head[1], POSE_LEN.head, POSE_LEN.head * 1.08, seed + 7, 1.06)}" class="pose-line"/>`;
@@ -1162,12 +1162,12 @@ function poseSvg(p, props = [], seed = 1, joints = null) {
 // start (a) and finish (b) for each exercise; props are shared by both frames unless given per frame
 const STAND = { foot: [84, GROUND], t: -90, th: 90, sh: 90, ua: 92, fa: 92 };
 const POSES = {
-  'dumbbell sumo squat': { a: { front: true, hip: [86, 116], t: -90, l1At: [62, GROUND], l1Bend: -1, toe: 205, l2At: [110, GROUND], l2Bend: 1, toe2: -25, a1At: [84, 116], a1Bend: -1, a2At: [88, 116], a2Bend: 1, db: 'one' }, b: { front: true, hip: [86, 146], t: -90, l1At: [62, GROUND], l1Bend: 1, toe: 205, l2At: [110, GROUND], l2Bend: -1, toe2: -25, a1At: [84, 146], a1Bend: -1, a2At: [88, 146], a2Bend: 1, db: 'one' } },
+  'dumbbell sumo squat': { a: { front: true, hip: [86, 116], t: -90, l1At: [62, GROUND], l1Bend: -1, toe: 205, l2At: [110, GROUND], l2Bend: 1, toe2: -25, a1At: [81, 124], a1Bend: 1, a2At: [91, 124], a2Bend: -1, db: 'one' }, b: { front: true, hip: [86, 146], t: -90, l1At: [62, GROUND], l1Bend: 1, toe: 205, l2At: [110, GROUND], l2Bend: -1, toe2: -25, a1At: [81, 154], a1Bend: 1, a2At: [91, 154], a2Bend: -1, db: 'one' } },
   'dumbbell goblet squat': { a: { ...STAND, ua: 95, fa: -100, ua2: 85, fa2: -95, db: 'one', dbDy: -2 }, b: { foot: [88, GROUND], t: -72, th: 10, sh: 112, ua: 105, fa: -80, db: 'one', dbDy: -2 } },
   'dumbbell romanian deadlift': { a: { foot: [84, GROUND], t: -88, th: 86, sh: 96, ua: 92, fa: 90, db: 'near' }, b: { foot: [86, GROUND], t: -40, th: 66, sh: 102, ua: 104, fa: 98, db: 'near' } },
   'single-leg dumbbell rdl': { a: { ...STAND, th2: 96, sh2: 98, ua: 92, fa: 92, db: 'near' }, b: { foot: [74, GROUND], t: -8, th: 100, sh: 86, th2: 178, sh2: 176, toe2: 90, ua: 90, fa: 90, db: 'near' } },
   'dumbbell hip thrust': { a: { hip: [87, 162], t: -150, hd: -95, l1At: [134, GROUND], l1Bend: -1, a1At: [90, 154], a1Bend: 1, dbHip: true }, b: { hip: [92, 145], t: 180, hd: -75, l1At: [134, GROUND], l1Bend: -1, a1At: [95, 137], a1Bend: 1, dbHip: true }, props: [{ bench: [16, 152, 42] }] },
-  'dumbbell lateral lunge': { a: { front: true, hip: [86, 116], t: -90, l1At: [74, GROUND], l1Bend: 1, toe: 180, l2At: [98, GROUND], l2Bend: -1, toe2: 0, a1At: [84, 86], a1Bend: -1, a2At: [88, 86], a2Bend: 1, db: 'one', dbDy: -2 }, b: { front: true, hip: [62, 146], t: -98, l1At: [34, GROUND], l1Bend: 1, toe: 180, l2At: [134, GROUND], l2Bend: 1, toe2: 0, a1At: [56, 116], a1Bend: -1, a2At: [60, 116], a2Bend: 1, db: 'one', dbDy: -2 } },
+  'dumbbell lateral lunge': { a: { front: true, hip: [86, 116], t: -90, l1At: [74, GROUND], l1Bend: 1, toe: 180, l2At: [98, GROUND], l2Bend: -1, toe2: 0, a1At: [84, 88], a1Bend: 1, a2At: [88, 88], a2Bend: -1, db: 'one', dbDy: -2 }, b: { front: true, hip: [62, 146], t: -98, l1At: [34, GROUND], l1Bend: 1, toe: 180, l2At: [134, GROUND], l2Bend: 1, toe2: 0, a1At: [57, 118], a1Bend: 1, a2At: [61, 118], a2Bend: -1, db: 'one', dbDy: -2 } },
   'dumbbell bulgarian split squat': { a: { foot: [96, GROUND], t: -90, th: 84, sh: 92, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, b: { foot: [104, GROUND], t: -86, th: 15, sh: 98, l2At: [52, 150], l2Bend: -1, toe2: 160, ua: 92, fa: 92, db: 'near' }, props: [{ bench: [20, 158, 36] }] },
   'dumbbell calf raise': { a: { ...STAND, foot: [84, GROUND - 14], toe: 0, ua: 92, fa: 92, db: 'near' }, b: { ...STAND, foot: [84, GROUND - 22], toe: 50, ua: 92, fa: 92, db: 'near' }, props: [{ step: [78, 40, 14] }] },
   'dumbbell swing': { a: { foot: [70, GROUND], t: -20, th: 102, sh: 84, ua: 120, fa: 125, db: 'one', dbDeg: 90 }, b: { ...STAND, ua: 0, fa: 0, db: 'one', dbDeg: 90 } },
