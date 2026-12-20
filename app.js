@@ -560,7 +560,8 @@ function viewToday() {
   const parts = [[greeting() + '. ', 1]];
   if (!db.workouts.length && !db.active) parts.push(['Let’s get your ', 0], ['first workout ', 1], ['in.', 0]);
   else {
-    parts.push(['You’ve trained ', 0], [timesWord(weekW.length) + ' ', 1], ['this week', 0]);
+    if (weekW.length) parts.push(['You’ve trained ', 0], [timesWord(weekW.length) + ' ', 1], ['this week', 0]);
+    else parts.push(['You ', 0], ['haven’t trained yet ', 1], ['this week', 0]);
     if (fresh.length && fresh.length < groups.length) parts.push([', and your ', 0], [listJoin(fresh.slice(0, 2).map((g) => g.name)) + ' ' + (fresh.length > 1 ? 'are' : fresh[0].verb) + ' fresh.', 1]);
     else if (fresh.length === groups.length) parts.push([', and ', 0], ['everything is fresh.', 1]);
     else if (sore.length) parts.push(['. Your ', 0], [sore[0].name + ' ', 1], ['could use a rest.', 0]);
