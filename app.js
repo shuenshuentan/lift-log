@@ -802,7 +802,6 @@ function viewWorkout() {
   if (cur) {
     const e = a.exercises[cur.ei], s = e.sets[cur.si];
     parts = [[shortName(e.name) + ', ', 1], [`${e.circuit ? 'round' : 'set'} ${cur.si + 1} of ${e.sets.length}.`, 0]];
-    if (s.prev) parts.push([' Last time you did ', 0], [s.prev.replace(' × ', ' × ') + '.', 1]);
     focus = `<div class="focus">
         <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
