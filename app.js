@@ -769,7 +769,7 @@ function workoutCaption() {
   if (a.restEnd) {
     const left = a.restEnd - Date.now();
     if (left > 0) {
-      caption = { title: `Rest <span class="num" data-rest>${clock(left)}</span>`, sub: nextSetText(), pill: { label: '+15s', attrs: 'data-action="rest-adj" data-d="15"' }, progress: 100 * (1 - left / (a.restTotal || 90000)), rest: true };
+      caption = { title: `Rest <span class="num" data-rest>${restClock(left)}</span>`, sub: nextSetText(), pill: { label: '+15s', attrs: 'data-action="rest-adj" data-d="15"' }, progress: 100 * (1 - left / (a.restTotal || 90000)), rest: true };
       return;
     }
     caption = { title: 'Rest over', sub: nextSetText(), pill: { label: 'OK', attrs: 'data-action="rest-skip"' }, progress: 100, rest: true };
@@ -785,7 +785,7 @@ function restPanel(a) {
   const frac = over ? 1 : 1 - left / (a.restTotal || 90000);
   return `<div class="rest-panel ${over ? 'over' : ''}" role="timer" aria-live="off">
     <div class="rest-top"><span>${over ? 'Rest over' : 'Resting'}</span><span>${over ? 'go when you’re ready' : 'next set below'}</span></div>
-    <div class="rest-big num" data-restbig>${over ? 'Go.' : clock(left)}</div>
+    <div class="rest-big num" data-restbig>${over ? 'Go.' : restClock(left)}</div>
     <div class="rest-bar"><i data-restbar style="width:${(frac * 100).toFixed(1)}%"></i></div>
     <div class="chips">${over ? '' : '<button class="chip" data-action="rest-adj" data-d="-15">−15s</button><button class="chip" data-action="rest-adj" data-d="15">+15s</button>'}<button class="chip ${over ? 'on' : ''}" data-action="rest-skip">${over ? 'Close' : 'Skip rest'}</button></div>
     ${!over && popoutSupported() ? `<button class="link popout-link" data-action="popout">${popVideo && popActive() ? 'Close pop-out timer' : 'Pop out timer'}</button>` : ''}
@@ -1562,12 +1562,15 @@ function unlockAudio() {
     const o = audioCtx.createOscillator(); o.connect(g); o.start(); o.stop(audioCtx.currentTime + 0.01);
   } catch (e) { /* no sound available */ }
 }
-function playChime() {
+let chimeNodes = [], chimeFor = null;
+function cancelChime() { chimeNodes.forEach((o) => { try { o.stop(); } catch (e) { /* already done */ } }); chimeNodes = []; chimeFor = null; }
+// plays the chime `delay` seconds from now, timed by the audio clock so it lands exactly when the rest ends
+function playChime(delay = 0) {
   if (!chimeOn() || !audioCtx) return;
   try {
     if (audioCtx.state === 'suspended') audioCtx.resume();
-    const t0 = audioCtx.currentTime + 0.02;
-    // two soft bell notes, then a higher one
+    const t0 = audioCtx.currentTime + Math.max(0.01, delay);
+    // a soft bell: two notes, then a higher one
     [[880, 0], [1175, 0.18], [1568, 0.36]].forEach(([f, d]) => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.type = 'sine'; o.frequency.value = f;
@@ -1576,9 +1579,22 @@ function playChime() {
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.9);
       o.connect(g); g.connect(audioCtx.destination);
       o.start(t0 + d); o.stop(t0 + d + 0.95);
+      chimeNodes.push(o);
     });
   } catch (e) { /* ignore */ }
 }
+// line up the chime and the "Go." with the end of the current rest
+let restTimeout = null;
+function scheduleRestEnd() {
+  cancelChime(); clearTimeout(restTimeout);
+  const a = db.active;
+  if (!a || !a.restEnd) return;
+  const left = a.restEnd - Date.now();
+  if (left <= 0) return;
+  if (chimeOn() && audioCtx && audioCtx.state === 'running') { playChime(left / 1000); chimeFor = a.restEnd; }
+  restTimeout = setTimeout(restTick, left + 5);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRestEnd(); else { cancelChime(); clearTimeout(restTimeout); } });
 
 /* ---------- pop-out timer (experimental) ---------- */
 // Browsers only float videos, so the timer is drawn onto a canvas and played as a video.
@@ -1598,7 +1614,7 @@ function drawPop() {
   if (a && a.restEnd) {
     const left = a.restEnd - Date.now();
     label = left > 0 ? 'Rest' : 'Rest over';
-    big = left > 0 ? clock(left) : 'Go.';
+    big = left > 0 ? restClock(left) : 'Go.';
     frac = left > 0 ? 1 - left / (a.restTotal || 90000) : 1;
   } else if (a) { big = clock(Date.now() - a.start); }
   c.fillStyle = '#111'; c.fillRect(0, 0, W, H);
@@ -1643,7 +1659,9 @@ async function togglePop() {
 }
 
 /* ---------- ticking clocks ---------- */
-setInterval(() => {
+// rest counts down like a kitchen timer: it shows 0:01 until the very end, then "Go."
+const restClock = (left) => clock(left + 999);
+function restTick() {
   if (!db.active) return;
   document.querySelectorAll('[data-clock]').forEach((el) => { el.textContent = clock(Date.now() - db.active.start); });
   const a = db.active;
@@ -1651,20 +1669,22 @@ setInterval(() => {
     const left = a.restEnd - Date.now();
     const el = document.querySelector('[data-rest]') || document.querySelector('[data-restbig]');
     if (left <= 0 && el && !document.querySelector('.rest-panel.over')) {
-      // rest just ended: refresh the caption and buzz where supported
+      // rest just ended: refresh the screen, and chime now if it wasn't already timed to the audio clock
       rerender();
-      playChime();
+      if (chimeFor !== a.restEnd) playChime();
+      chimeFor = a.restEnd;
       if (navigator.vibrate) navigator.vibrate(300);
     } else if (el && left > 0) {
-      el.textContent = clock(left);
+      el.textContent = restClock(left);
       const frac = 100 * (1 - left / (a.restTotal || 90000));
       const fill = document.querySelector('[data-capfill]');
       if (fill) fill.style.width = `${frac}%`;
-      const big = document.querySelector('[data-restbig]'); if (big) big.textContent = clock(left);
+      const big = document.querySelector('[data-restbig]'); if (big) big.textContent = restClock(left);
       const bar = document.querySelector('[data-restbar]'); if (bar) bar.style.width = `${frac}%`;
     }
   }
-}, 1000);
+}
+setInterval(restTick, 250);
 
 /* ---------- events ---------- */
 document.addEventListener('click', (ev) => {
@@ -1695,7 +1715,7 @@ document.addEventListener('click', (ev) => {
         a.focus = nextSetAfter(a, ei, si);
         unlockAudio();
       } else s.done = false;
-      save(); rerender(); break;
+      save(); rerender(); scheduleRestEnd(); break;
     }
     case 'focus-set': a.focus = { ei, si }; save(); rerender(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'unfocus': a.focus = null; save(); rerender(); break;
@@ -1718,10 +1738,10 @@ document.addEventListener('click', (ev) => {
     case 'rest-adj':
       a.restEnd = Math.max(Date.now(), a.restEnd || Date.now()) + (+t.dataset.d) * 1000;
       a.restTotal = Math.max(a.restTotal || 0, a.restEnd - Date.now());
-      save(); rerender(); break;
-    case 'rest-skip': a.restEnd = null; if (popActive()) togglePop(); else stopPop(); save(); rerender(); break;
+      save(); rerender(); scheduleRestEnd(); break;
+    case 'rest-skip': a.restEnd = null; if (popActive()) togglePop(); else stopPop(); save(); rerender(); scheduleRestEnd(); break;
     case 'popout': togglePop(); break;
-    case 'chime': db.settings.chime = t.dataset.on === '1'; save(); if (chimeOn()) { unlockAudio(); playChime(); } rerender(); break;
+    case 'chime': db.settings.chime = t.dataset.on === '1'; save(); cancelChime(); if (chimeOn()) { unlockAudio(); playChime(); } rerender(); break;
     case 'finish': finishWorkout(); break;
     case 'discard':
       if (confirm('Discard this workout? Nothing from it will be saved.')) { db.active = null; save(); location.hash = '#/today'; }
