@@ -730,6 +730,24 @@ function currentSet(a) {
   }
   return null;
 }
+// After finishing a set, stay on the exercise you're doing: its next set, then the exercises after it,
+// and only then any earlier ones you skipped. Circuits keep going round in order.
+function nextSetAfter(a, ei, si) {
+  if (a.exercises[ei].circuit) return null;
+  const e = a.exercises[ei];
+  const same = e.sets.findIndex((x, j) => j > si && !x.done);
+  if (same >= 0) return { ei, si: same };
+  const sameAny = e.sets.findIndex((x) => !x.done);
+  if (sameAny >= 0) return { ei, si: sameAny };
+  const n = a.exercises.length;
+  for (let k = 1; k < n; k++) {
+    const j = (ei + k) % n, x = a.exercises[j];
+    if (x.circuit) { if (x.sets.some((y) => !y.done)) return null; continue; }
+    const fi = x.sets.findIndex((y) => !y.done);
+    if (fi >= 0) return { ei: j, si: fi };
+  }
+  return null;
+}
 function nextSetText() {
   const a = db.active; if (!a) return '';
   const cur = currentSet(a); if (!cur) return 'all sets done';
@@ -761,6 +779,7 @@ function restPanel(a) {
     <div class="rest-big num" data-restbig>${over ? 'Go.' : clock(left)}</div>
     <div class="rest-bar"><i data-restbar style="width:${(frac * 100).toFixed(1)}%"></i></div>
     <div class="chips">${over ? '' : '<button class="chip" data-action="rest-adj" data-d="-15">−15s</button><button class="chip" data-action="rest-adj" data-d="15">+15s</button>'}<button class="chip ${over ? 'on' : ''}" data-action="rest-skip">${over ? 'Close' : 'Skip rest'}</button></div>
+    ${!over && popoutSupported() ? `<button class="link popout-link" data-action="popout">${popVideo && popActive() ? 'Close pop-out timer' : 'Pop out timer'}</button>` : ''}
   </div>`;
 }
 function viewWorkout() {
@@ -777,7 +796,7 @@ function viewWorkout() {
     if (s.prev) parts.push([' Last time you did ', 0], [s.prev.replace(' × ', ' × ') + '.', 1]);
     // a gentle nudge: on the first set, if you matched last time, suggest a little more
     const prevKg = num(s.kgHint);
-    const note = cur.si === 0 && s.prev && prevKg ? `<div class="margin-note" aria-hidden="true">try ${fmt(prevKg + (unit() === 'lb' ? 5 : 2.5))}?<svg width="40" height="30" viewBox="0 0 40 30"><path class="pen-static" d="M36 4 Q20 6 8 22 M8 22 L9 13 M8 22 L16 20"/></svg></div>` : '';
+    const note = cur.si === 0 && s.prev && prevKg ? `<div class="margin-note" aria-hidden="true">try ${fmt(prevKg + (unit() === 'lb' ? 5 : 2.5))} ${unit()}?<svg width="40" height="30" viewBox="0 0 40 30"><path class="pen-static" d="M36 4 Q20 6 8 22 M8 22 L9 13 M8 22 L16 20"/></svg></div>` : '';
     focus = `<div class="focus">
         <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
@@ -1409,6 +1428,8 @@ function viewSettings() {
     ${sentence([['Settings. ', 1], [`Your data lives only on this phone: ${db.workouts.length} workouts, about ${kb} KB.`, 0]], 'mid')}
     <section><div class="label">Weights in</div><div class="chips" role="group" aria-label="Weight unit">${['kg', 'lb'].map((u) => `<button class="chip ${unit() === u ? 'on' : ''}" aria-pressed="${unit() === u}" data-action="unit" data-u="${u}">${u}</button>`).join('')}</div>
       <p class="note">Changes the label only. Numbers you’ve already logged aren’t converted.</p></section>
+    <section><div class="label">Chime when rest ends</div><div class="chips" role="group" aria-label="Rest chime">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button class="chip ${(chimeOn() ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(chimeOn() ? '1' : '0') === v}" data-action="chime" data-on="${v}">${l}</button>`).join('')}</div>
+      <p class="note">Plays while Lift Log is open. Your phone’s silent switch may mute it.</p></section>
     <section><div class="label">Your body weight</div>${weightField('settings')}
       <p class="note">Used only to estimate calories burned. Update it now and then.</p></section>
     <section id="health-setup"><div class="label">Apple Health</div>
@@ -1495,6 +1516,99 @@ function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); 
 window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => rerender());
 
+/* ---------- rest chime ---------- */
+// iPhone only lets a page make sound after a tap, so the audio is unlocked when you start a rest
+let audioCtx = null;
+const chimeOn = () => db.settings.chime !== false;
+function unlockAudio() {
+  if (!chimeOn()) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (navigator.audioSession) navigator.audioSession.type = 'transient';
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    // a silent blip keeps iOS happy that sound was started by a tap
+    const g = audioCtx.createGain(); g.gain.value = 0; g.connect(audioCtx.destination);
+    const o = audioCtx.createOscillator(); o.connect(g); o.start(); o.stop(audioCtx.currentTime + 0.01);
+  } catch (e) { /* no sound available */ }
+}
+function playChime() {
+  if (!chimeOn() || !audioCtx) return;
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime + 0.02;
+    // two soft bell notes, then a higher one
+    [[880, 0], [1175, 0.18], [1568, 0.36]].forEach(([f, d]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.9);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0 + d); o.stop(t0 + d + 0.95);
+    });
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- pop-out timer (experimental) ---------- */
+// Browsers only float videos, so the timer is drawn onto a canvas and played as a video.
+let popVideo = null, popCanvas = null, popTimer = null;
+function popoutSupported() {
+  const v = document.createElement('video');
+  return !!(HTMLCanvasElement.prototype.captureStream && (document.pictureInPictureEnabled || typeof v.webkitSetPresentationMode === 'function'));
+}
+const popActive = () => !!popVideo && (document.pictureInPictureElement === popVideo || popVideo.webkitPresentationMode === 'picture-in-picture');
+function drawPop() {
+  if (!popCanvas) return;
+  const c = popCanvas.getContext('2d'), W = popCanvas.width, H = popCanvas.height;
+  const a = db.active;
+  let label = 'Workout', big = '–', frac = 0;
+  if (a && a.restEnd) {
+    const left = a.restEnd - Date.now();
+    label = left > 0 ? 'Rest' : 'Rest over';
+    big = left > 0 ? clock(left) : 'Go.';
+    frac = left > 0 ? 1 - left / (a.restTotal || 90000) : 1;
+  } else if (a) { big = clock(Date.now() - a.start); }
+  c.fillStyle = '#111'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#9a9a96'; c.font = '500 30px "Schibsted Grotesk", system-ui, sans-serif'; c.textBaseline = 'top';
+  c.fillText(label, 28, 24);
+  c.fillStyle = '#f3f2ee'; c.font = '500 132px "Schibsted Grotesk", system-ui, sans-serif'; c.textBaseline = 'alphabetic';
+  c.fillText(big, 24, H - 52);
+  c.fillStyle = '#333'; c.fillRect(28, H - 30, W - 56, 8);
+  c.fillStyle = '#f3f2ee'; c.fillRect(28, H - 30, (W - 56) * frac, 8);
+}
+function stopPop() {
+  clearInterval(popTimer); popTimer = null;
+  if (popVideo) { try { popVideo.srcObject && popVideo.srcObject.getTracks().forEach((t) => t.stop()); } catch (e) { /* */ } popVideo.remove(); }
+  popVideo = null; popCanvas = null;
+}
+async function togglePop() {
+  if (popActive()) {
+    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else popVideo.webkitSetPresentationMode('inline'); } catch (e) { /* */ }
+    stopPop(); rerender(); return;
+  }
+  stopPop();
+  popCanvas = document.createElement('canvas'); popCanvas.width = 480; popCanvas.height = 270;
+  drawPop();
+  popVideo = document.createElement('video');
+  popVideo.muted = true; popVideo.playsInline = true; popVideo.setAttribute('playsinline', ''); popVideo.autoplay = true;
+  popVideo.className = 'pop-video';
+  popVideo.srcObject = popCanvas.captureStream(10);
+  document.body.appendChild(popVideo);
+  popTimer = setInterval(drawPop, 250);
+  const ended = () => { stopPop(); rerender(); };
+  popVideo.addEventListener('leavepictureinpicture', ended);
+  popVideo.addEventListener('webkitpresentationmodechanged', () => { if (popVideo && popVideo.webkitPresentationMode === 'inline') ended(); });
+  try {
+    await popVideo.play();
+    if (popVideo.requestPictureInPicture && document.pictureInPictureEnabled) await popVideo.requestPictureInPicture();
+    else popVideo.webkitSetPresentationMode('picture-in-picture');
+    setTimeout(rerender, 300);
+  } catch (e) {
+    stopPop();
+    toast('Pop-out isn’t allowed here. Try it in Safari instead of the home-screen app.');
+  }
+}
+
 /* ---------- ticking clocks ---------- */
 setInterval(() => {
   if (!db.active) return;
@@ -1506,6 +1620,7 @@ setInterval(() => {
     if (left <= 0 && el && !document.querySelector('.rest-panel.over')) {
       // rest just ended: refresh the caption and buzz where supported
       rerender();
+      playChime();
       if (navigator.vibrate) navigator.vibrate(300);
     } else if (el && left > 0) {
       el.textContent = clock(left);
@@ -1544,7 +1659,8 @@ document.addEventListener('click', (ev) => {
         }
         a.restEnd = Date.now() + rest * 1000;
         a.restTotal = rest * 1000;
-        a.focus = null;
+        a.focus = nextSetAfter(a, ei, si);
+        unlockAudio();
       } else s.done = false;
       save(); rerender(); break;
     }
@@ -1570,7 +1686,9 @@ document.addEventListener('click', (ev) => {
       a.restEnd = Math.max(Date.now(), a.restEnd || Date.now()) + (+t.dataset.d) * 1000;
       a.restTotal = Math.max(a.restTotal || 0, a.restEnd - Date.now());
       save(); rerender(); break;
-    case 'rest-skip': a.restEnd = null; save(); rerender(); break;
+    case 'rest-skip': a.restEnd = null; if (popActive()) togglePop(); else stopPop(); save(); rerender(); break;
+    case 'popout': togglePop(); break;
+    case 'chime': db.settings.chime = t.dataset.on === '1'; save(); if (chimeOn()) { unlockAudio(); playChime(); } rerender(); break;
     case 'finish': finishWorkout(); break;
     case 'discard':
       if (confirm('Discard this workout? Nothing from it will be saved.')) { db.active = null; save(); location.hash = '#/today'; }
@@ -1884,9 +2002,14 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // (only if a version was already running, so the first install doesn't reload).
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
+  // Never reload in the middle of a workout: wait until it's finished and the app is in the background.
+  let pending = false;
+  const reloadNow = () => { if (!reloaded) { reloaded = true; location.reload(); } };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && !reloaded) { reloaded = true; location.reload(); }
+    if (!hadController) return;
+    if (db.active) pending = true; else reloadNow();
   });
+  document.addEventListener('visibilitychange', () => { if (pending && !db.active && document.visibilityState === 'hidden') reloadNow(); });
   navigator.serviceWorker.register('sw.js').then((reg) => {
     reg.update().catch(() => {});
     // also check for updates whenever the app comes back to the foreground
