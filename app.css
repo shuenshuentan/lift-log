@@ -412,3 +412,5 @@ body.drag-active input, body.drag-active textarea { -webkit-user-select: none; u
 .rest-top { align-items: center; min-height: 22px; }
 .rest-top .rest-doodle { margin: -6px 0 -6px; min-height: 0; font-size: 22px; transform: rotate(-2deg); transform-origin: right; }
 .rest-top .rest-doodle .pen-star { width: 26px; height: 26px; }
+
+#caption.tappable { cursor: pointer; }

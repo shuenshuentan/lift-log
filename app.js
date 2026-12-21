@@ -464,7 +464,17 @@ function renderCaption() {
   el.innerHTML = `<div class="cap-fill" data-capfill style="width:${c.progress != null ? c.progress : 0}%"></div>
     <span class="cap-title" data-captitle>${c.title || ''}</span><span class="cap-sub" data-capsub>${c.sub || ''}</span>${pill}`;
   el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap');
+  // tapping anywhere on the bar (not its button) goes to what it's about: the running workout, or the suggested routine
+  const onWorkout = location.hash.startsWith('#/workout');
+  const href = c.href || (db.active && !onWorkout ? '#/workout' : '');
+  el.dataset.href = href;
+  el.classList.toggle('tappable', !!href);
 }
+document.addEventListener('click', (ev) => {
+  const bar = ev.target.closest('#caption');
+  if (!bar || ev.target.closest('.cap-pill') || !bar.dataset.href) return;
+  location.hash = bar.dataset.href;
+});
 
 /* ---------- body diagram ---------- */
 let selectedMuscle = null;
@@ -620,7 +630,7 @@ function viewToday() {
       ${button('Start ' + esc(next.name), `data-action="start" data-id="${next.id}"`)}
       <button class="text-link" data-action="start-empty">or start an empty workout</button></div>`;
     const fr = fresh.length ? cap(listJoin(fresh.slice(0, 2).map((g) => g.name))) + ' ready' : '';
-    caption = { title: esc(next.name), sub: [fr, ready && ready.pct < 100 ? `${ready.pct}% recovered` : ''].filter(Boolean).join(' · '), pill: { label: 'Start', attrs: `data-action="start" data-id="${next.id}"` } };
+    caption = { title: esc(next.name), sub: [fr, ready && ready.pct < 100 ? `${ready.pct}% recovered` : ''].filter(Boolean).join(' · '), pill: { label: 'Start', attrs: `data-action="start" data-id="${next.id}"` }, href: `#/routine/${next.id}` };
   } else {
     frame = `<div class="frame"><div class="frame-title">Your first routine</div>
       <p class="frame-text">Build a routine, or just start lifting and add exercises as you go.</p>
