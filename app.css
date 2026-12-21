@@ -393,3 +393,9 @@ body.drag-active input, body.drag-active textarea { -webkit-user-select: none; u
 .focus-doodle { display: flex; align-items: center; gap: 6px; min-height: 30px; margin: 4px 0 -6px; font-family: var(--hand); font-size: 24px; line-height: 1; color: var(--ink); transform: rotate(-2deg); transform-origin: left; }
 .focus-doodle:empty { min-height: 0; margin: 0; }
 .pen-star { flex: none; color: var(--ink); overflow: visible; }
+
+/* the set you're on: number circled in pen, with an arrow note */
+.set.cur .set-n { position: relative; color: var(--ink); }
+.set-ring { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-42%, -54%); overflow: visible; color: var(--ink); }
+.set.cur .set-now { display: inline-flex; align-items: center; gap: 4px; font-size: 25px; color: var(--ink); line-height: 1; transform: rotate(-3deg); align-self: center; }
+.set.cur .set-now svg { overflow: visible; color: var(--ink); }

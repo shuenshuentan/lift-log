@@ -829,7 +829,7 @@ function viewWorkout() {
           const isCur = cur && cur.ei === ei && cur.si === si;
           return `<div class="set ${s.done ? 'done' : ''} ${isCur ? 'cur' : ''}">
             <button class="set-main" data-action="focus-set" data-ei="${ei}" data-si="${si}" aria-label="Edit set ${si + 1}">
-              <span class="set-n">${si + 1}</span><span class="${s.kg || s.done ? '' : 'soft'}">${setLabel(e, s)}</span>${isCur ? '<span class="set-now">now</span>' : ''}</button>
+              <span class="set-n">${si + 1}${isCur ? `<svg class="set-ring" viewBox="-14 -14 28 28" aria-hidden="true"><path class="pen" pathLength="1" d="${penCircle(0, 0, 11.5, 11, 3 + si)}"/></svg>` : ''}</span><span class="${s.kg || s.done ? '' : 'soft'}">${setLabel(e, s)}</span>${isCur ? '<span class="set-now"><svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true"><path class="pen" pathLength="1" d="M28 9 C20 7, 12 8, 3 8 M3 8 L9 3 M3 8 L9 13"/></svg>you’re here</span>' : ''}</button>
             <button class="tick" data-action="toggle-set" data-ei="${ei}" data-si="${si}" aria-label="Set ${si + 1} ${s.done ? 'done, tap to undo' : 'not done'}" aria-pressed="${s.done}">${s.done ? penTick() : '<span class="tick-box"></span>'}</button>
           </div>`;
         }).join('')}
