@@ -348,10 +348,16 @@ function finishWorkout() {
       .filter((e) => e.sets.length)
   };
   db.workouts.push(w);
-  db.active = null; save();
+  db.active = null;
+  // hand it straight to the Apple Health shortcut, if that's switched on (the Finish tap lets the page open Shortcuts)
+  const toHealth = autoHealth() && workoutCalories(w) != null;
+  if (toHealth) w.health = Date.now();
+  save();
   toast(prs ? `Workout saved, ${prs} new personal best${prs > 1 ? 's' : ''}!` : 'Workout saved');
   location.hash = '#/history/' + w.id;
+  if (toHealth) location.href = healthUrl(w);
 }
+const autoHealth = () => db.settings.autoHealth !== false;
 
 // Body diagram: an outline plus one path per muscle, front and back, in a 200×430 box per view.
 // "marks" holds a box around each muscle so a pen circle can be drawn around it.
@@ -1503,7 +1509,9 @@ function viewSettings() {
         <li>Add <b>Get Dictionary Value</b> twice more, one for <b>minutes</b> and one for <b>calories</b>. In each, tap <b>Key</b> and type the word. Each one starts out reading from the action just above it (for example “in Adjusted Date”), so tap that last blue word, tap <b>Select Variable</b>, then tap the <b>Get Dictionary from Input</b> action from step 2. It should read “Get Value for minutes in Dictionary”.</li>
         <li>Add <b>Log Workout</b>. Type: <b>Traditional Strength Training</b>. Start date: <b>Adjusted Date</b>. Duration: the <b>minutes</b> value, in minutes. Calories: the <b>calories</b> value. Distance: <b>0</b>. Fill in every field, or Health refuses it.</li>
       </ol>
-      <p class="note">Then open a finished workout and tap <b>Log to Apple Health</b>. The first time, allow Shortcuts to write to Health. If it says the shortcut has no input, tap the <b>ⓘ</b> in the shortcut and turn on <b>Show in Share Sheet</b> with <b>Text</b> as the input.</p></section>
+      <div class="label" style="margin-top:14px">Send to Health when I finish a workout</div><div class="chips" role="group" aria-label="Send to Health automatically">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button class="chip ${(autoHealth() ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(autoHealth() ? '1' : '0') === v}" data-action="auto-health" data-on="${v}">${l}</button>`).join('')}</div>
+      <p class="note">When it’s on, tapping Finish workout runs the shortcut straight away. Switch back to Lift Log afterwards.</p>
+      <p class="note">You can also open a finished workout and tap <b>Log to Apple Health</b>. The first time, allow Shortcuts to write to Health. If it says the shortcut has no input, tap the <b>ⓘ</b> in the shortcut and turn on <b>Show in Share Sheet</b> with <b>Text</b> as the input.</p></section>
     <section><div class="label">Backup</div>
       <p class="note">Export a copy now and then, for example to Files or iCloud Drive. iOS can clear website data for apps you don’t open for a long time.</p>
       ${button('Export backup', 'data-action="export"')}
@@ -1857,6 +1865,7 @@ document.addEventListener('click', (ev) => {
       setTimeout(rerender, 800);
       break;
     }
+    case 'auto-health': db.settings.autoHealth = t.dataset.on === '1'; save(); rerender(); break;
     case 'export': exportData(); break;
     case 'reset':
       if (confirm('Erase all routines and workouts on this phone? This cannot be undone.') && confirm('Really erase everything?')) {
