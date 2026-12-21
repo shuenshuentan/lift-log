@@ -372,13 +372,21 @@ function recoveryShade(pct) {
 // A small seeded random generator, so each mark wobbles the same way every time it is drawn
 function rng(seed) { let x = (seed * 9301 + 49297) % 233280 || 1; return () => (x = (x * 9301 + 49297) % 233280) / 233280; }
 // A loose pen circle that overshoots where it started
+// A loop drawn by hand: a little lopsided, tilted, wobbling, and not quite meeting itself,
+// so the end overshoots past the start on a slightly wider line.
 function penCircle(cx, cy, rx, ry, seed = 1, turns = 1.12) {
-  const r = rng(seed), n = 40, start = r() * Math.PI * 2, pts = [];
-  const drift = Array.from({ length: 6 }, () => (r() - 0.5) * 0.07);
-  for (let i = 0; i <= Math.floor(n * turns); i++) {
-    const a = start + (i / n) * Math.PI * 2;
-    const k = 1 + drift[Math.floor((i / n) * 5) % 6] * Math.sin(a * 2 + seed) + 0.045 * (i / n);
-    pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+  const r = rng(seed), n = 48, start = r() * Math.PI * 2, pts = [];
+  const tilt = (r() - 0.5) * 0.35;
+  // a few slow bumps around the loop, different for each seed
+  const waves = [[2, (r() - 0.5) * 0.14, r() * 6.3], [3, (r() - 0.5) * 0.08, r() * 6.3], [5, (r() - 0.5) * 0.03, r() * 6.3]];
+  const squash = 1 + (r() - 0.5) * 0.16;
+  const last = Math.floor(n * (turns + 0.06));
+  for (let i = 0; i <= last; i++) {
+    const t = i / n, a = start + t * Math.PI * 2;
+    let k = 1 + waves.reduce((sum, [f, amp, ph]) => sum + amp * Math.sin(f * a + ph), 0);
+    k *= 0.95 + 0.13 * t; // starts a touch inside, ends outside, so the ends don't line up
+    const x = Math.cos(a) * rx * k * squash, y = Math.sin(a) * ry * k / squash;
+    pts.push([cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)]);
   }
   let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
   for (let i = 1; i < pts.length - 1; i++) {
@@ -897,7 +905,7 @@ function metricText(metric, v) {
 }
 // short value for a hand-written note on a chart
 function metricShort(metric, v) {
-  if (metric === 'time') { const m = Math.round(v / 60000); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`; }
+  if (metric === 'time') { const m = Math.round(v / 60000); return m < 100 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`; }
   if (metric === 'volume' && v >= 10000) return `${fmt(Math.round(v / 100) / 10)}k`;
   return fmt(Math.round(v));
 }

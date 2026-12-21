@@ -10,7 +10,7 @@
   --frame: #E5E3DC;
   --bar: rgba(243, 242, 238, 0.86);
   --danger: #B3362A;
-  --pen: #7D8794;       /* every hand-drawn mark and note: one graphite grey, apart from the text greys */
+  --pen: #958F83;       /* every hand-drawn mark and note: a warm pencil grey, apart from the text greys */
   --hand: 'Nanum Pen Script', cursive;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -19,7 +19,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0B0B0C; --ink: #F2F2F0; --soft: #7C7C78; --muted: #9E9E99;
-    --line: #2A2A2A; --frame: #18181A; --bar: rgba(24, 24, 26, 0.86); --danger: #FF7A6B; --pen: #8F9AA8;
+    --line: #2A2A2A; --frame: #18181A; --bar: rgba(24, 24, 26, 0.86); --danger: #FF7A6B; --pen: #A29C8F;
   }
 }
 
