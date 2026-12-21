@@ -10,6 +10,7 @@
   --frame: #E5E3DC;
   --bar: rgba(243, 242, 238, 0.86);
   --danger: #B3362A;
+  --pen: #7D8794;       /* every hand-drawn mark and note: one graphite grey, apart from the text greys */
   --hand: 'Nanum Pen Script', cursive;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -18,7 +19,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0B0B0C; --ink: #F2F2F0; --soft: #7C7C78; --muted: #9E9E99;
-    --line: #2A2A2A; --frame: #18181A; --bar: rgba(24, 24, 26, 0.86); --danger: #FF7A6B;
+    --line: #2A2A2A; --frame: #18181A; --bar: rgba(24, 24, 26, 0.86); --danger: #FF7A6B; --pen: #8F9AA8;
   }
 }
 
@@ -399,3 +400,11 @@ body.drag-active input, body.drag-active textarea { -webkit-user-select: none; u
 .set-ring { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-42%, -54%); overflow: visible; color: var(--ink); }
 .set.cur .set-now { display: inline-flex; align-items: center; gap: 4px; font-size: 25px; color: var(--ink); line-height: 1; transform: rotate(-3deg); align-self: center; }
 .set.cur .set-now svg { overflow: visible; color: var(--ink); }
+
+/* one shade for all doodles: pen strokes and hand-written notes (ticks stay ink, they're the done marks) */
+.pen path, path.pen, .pen-static { stroke: var(--pen); }
+.tick .pen path { stroke: currentColor; }
+.hand, .margin-note, .set-now, .set.cur .set-now, .tile-hand, .focus-doodle, .streak, .yfun .hand, .chart-note { color: var(--pen); }
+.pen-note, .chart .pen-note { fill: var(--pen); }
+.set.cur .set-n { color: var(--ink); }
+.streak .circled { color: var(--pen); }

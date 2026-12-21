@@ -1849,6 +1849,13 @@ document.addEventListener('change', (ev) => {
   if (t.dataset.action === 'import' && t.files[0]) importData(t.files[0]);
   if (t.dataset.setting === 'bodyWeight' && t.dataset.where === 'history' && bodyKg()) rerender();
 });
+// tapping a number field selects what's in it, so you can just type the new number
+document.addEventListener('focusin', (ev) => {
+  const t = ev.target;
+  if (t.tagName !== 'INPUT' || !/numeric|decimal/.test(t.inputMode || '')) return;
+  const sel = () => { try { t.setSelectionRange(0, t.value.length); } catch (e) { t.select(); } };
+  sel(); setTimeout(sel, 0); setTimeout(sel, 60);
+});
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id === 'new-ex') { ev.preventDefault(); document.querySelector('[data-action="w-ex-add"]').click(); }
   if (ev.key === 'Enter' && (ev.target.classList.contains('big-num') || ev.target.dataset.setting || ev.target.tagName === 'TEXTAREA')) { ev.preventDefault(); ev.target.blur(); }
