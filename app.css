@@ -389,5 +389,7 @@ body.drag-active input, body.drag-active textarea { -webkit-user-select: none; u
 .popout-link { display: block; margin: 10px auto 0; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; }
 .pop-video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; bottom: 0; left: 0; }
 
-.focus.has-note { padding-top: 44px; }
-.focus.has-note .margin-note { top: 6px; }
+
+.focus-doodle { display: flex; align-items: center; gap: 6px; min-height: 30px; margin: 4px 0 -6px; font-family: var(--hand); font-size: 24px; line-height: 1; color: var(--ink); transform: rotate(-2deg); transform-origin: left; }
+.focus-doodle:empty { min-height: 0; margin: 0; }
+.pen-star { flex: none; color: var(--ink); overflow: visible; }

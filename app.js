@@ -748,6 +748,15 @@ function nextSetAfter(a, ei, si) {
   }
   return null;
 }
+// a small hand-written note under the numbers: a star when you go heavier than last time, a nudge on the last set
+const penStar = () => `<svg class="pen-star" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path class="pen" pathLength="1" d="M13 2.5 L15.6 9.6 L23 10 L17.2 14.6 L19.4 22 L13 17.8 L6.4 22.2 L8.8 14.7 L2.8 10.2 L10.3 9.5 Z"/></svg>`;
+function setDoodle(e, s, si) {
+  if (s.done) return '';
+  const kg = num(s.kg), last = num(s.kgHint);
+  if (!e.bw && kg && last && kg > last) return `${penStar()}<span>heavier than last time</span>`;
+  if (!e.circuit && e.sets.length > 1 && si === e.sets.length - 1) return '<span>last set, finish strong</span>';
+  return '';
+}
 function nextSetText() {
   const a = db.active; if (!a) return '';
   const cur = currentSet(a); if (!cur) return 'all sets done';
@@ -794,14 +803,11 @@ function viewWorkout() {
     const e = a.exercises[cur.ei], s = e.sets[cur.si];
     parts = [[shortName(e.name) + ', ', 1], [`${e.circuit ? 'round' : 'set'} ${cur.si + 1} of ${e.sets.length}.`, 0]];
     if (s.prev) parts.push([' Last time you did ', 0], [s.prev.replace(' × ', ' × ') + '.', 1]);
-    // a gentle nudge: on the first set, if you matched last time, suggest a little more
-    const prevKg = num(s.kgHint);
-    const note = cur.si === 0 && s.prev && prevKg ? `<div class="margin-note" aria-hidden="true">try ${fmt(prevKg + (unit() === 'lb' ? 5 : 2.5))} ${unit()}?<svg width="40" height="30" viewBox="0 0 40 30"><path class="pen-static" d="M36 4 Q20 6 8 22 M8 22 L9 13 M8 22 L16 20"/></svg></div>` : '';
-    focus = `<div class="focus ${note ? 'has-note' : ''}">
+    focus = `<div class="focus">
         <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
-        ${note}
       </div>
+      <p class="focus-doodle" data-doodle>${setDoodle(e, s, cur.si)}</p>
       ${s.done ? button('Save this set', `data-action="unfocus"`) : button(e.circuit ? 'Done, next exercise' : 'Done, start rest', `data-action="toggle-set" data-ei="${cur.ei}" data-si="${cur.si}"`)}`;
   } else {
     parts = [['All sets done. ', 1], ['Nice work. Finish when you’re ready.', 0]];
@@ -1578,6 +1584,8 @@ function playChime() {
 // Browsers only float videos, so the timer is drawn onto a canvas and played as a video.
 let popVideo = null, popCanvas = null, popTimer = null;
 function popoutSupported() {
+  // iPhone refuses it in home-screen apps, so don't offer it there
+  if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches && /iPhone|iPad/.test(navigator.userAgent))) return false;
   const v = document.createElement('video');
   return !!(HTMLCanvasElement.prototype.captureStream && (document.pictureInPictureEnabled || typeof v.webkitSetPresentationMode === 'function'));
 }
@@ -1805,6 +1813,7 @@ document.addEventListener('input', (ev) => {
     const s = e.sets[si];
     s[key] = key === 'kg' ? t.value.replace(/[^0-9.,]/g, '') : t.value.replace(/[^0-9.,–-]/g, '').slice(0, 7);
     s.auto = false;
+    if (key === 'kg') { const d = document.querySelector('[data-doodle]'); if (d) { const html = setDoodle(e, s, si); if (d.dataset.last !== html) { d.innerHTML = html; d.dataset.last = html; } } }
     // fill the same number into the later sets you haven't done or typed yourself
     for (let j = si + 1; j < e.sets.length; j++) {
       const n = e.sets[j];
