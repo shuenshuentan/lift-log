@@ -338,7 +338,7 @@ html, body { overflow-x: hidden; }
 .ex-picker { justify-content: space-between; border-bottom: 1px solid var(--ink); padding: 8px 0; width: 100%; }
 .ex-picker select { font-size: 22px; letter-spacing: -0.03em; flex: 1; }
 .ex-picker svg { width: 18px; height: 18px; flex: none; }
-.focus { gap: 16px; }
+.focus { gap: 28px; }
 .focus { align-items: flex-end; }
 /* how-to sheet */
 .how-link { color: var(--ink); text-decoration: none; display: inline-flex; align-items: baseline; gap: 6px; }
@@ -388,3 +388,6 @@ body.drag-active input, body.drag-active textarea { -webkit-user-select: none; u
 
 .popout-link { display: block; margin: 10px auto 0; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; }
 .pop-video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; bottom: 0; left: 0; }
+
+.focus.has-note { padding-top: 44px; }
+.focus.has-note .margin-note { top: 6px; }

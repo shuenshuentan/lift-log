@@ -797,7 +797,7 @@ function viewWorkout() {
     // a gentle nudge: on the first set, if you matched last time, suggest a little more
     const prevKg = num(s.kgHint);
     const note = cur.si === 0 && s.prev && prevKg ? `<div class="margin-note" aria-hidden="true">try ${fmt(prevKg + (unit() === 'lb' ? 5 : 2.5))} ${unit()}?<svg width="40" height="30" viewBox="0 0 40 30"><path class="pen-static" d="M36 4 Q20 6 8 22 M8 22 L9 13 M8 22 L16 20"/></svg></div>` : '';
-    focus = `<div class="focus">
+    focus = `<div class="focus ${note ? 'has-note' : ''}">
         <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
         ${note}
@@ -1504,12 +1504,37 @@ function fitBig(el) {
   for (let i = 0; i < 12 && el.scrollWidth > el.clientWidth + 1 && size > 36; i++) { size = Math.floor(size * Math.max(0.8, el.clientWidth / el.scrollWidth) - 1); el.style.fontSize = `${size}px`; }
   if (size === base) el.style.fontSize = '';
 }
-// weight and reps always share one size: the smaller of the two that fits
+// weight and reps always share one size, as big as fits across the line together
 function fitBigs() {
   const els = [...app.querySelectorAll('.big-num')];
-  els.forEach(fitBig);
-  const sizes = els.map((el) => parseFloat(getComputedStyle(el).fontSize));
-  if (sizes.length > 1) { const min = Math.min(...sizes); els.forEach((el) => { el.style.fontSize = `${min}px`; }); }
+  if (!els.length) return;
+  const row = els[0].closest('.focus');
+  els.forEach((el) => { el.style.fontSize = ''; el.parentElement.style.flex = ''; });
+  if (!row || !row.clientWidth) { els.forEach(fitBig); return; }
+  const cs = getComputedStyle(els[0]), base = parseFloat(cs.fontSize);
+  fitCanvas.font = `${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+  const ls = parseFloat(cs.letterSpacing) || 0;
+  const widths = els.map((el) => { const t = el.value || el.placeholder || '0'; return Math.max(fitCanvas.measureText('0').width, fitCanvas.measureText(t).width + ls * t.length) + 4; });
+  const gap = parseFloat(getComputedStyle(row).columnGap) || 16;
+  const room = row.clientWidth - gap * (els.length - 1);
+  const MIN_COL = 64; // room for the label underneath, like "reps"
+  let size = Math.min(base * 1.75, base * room * 0.97 / widths.reduce((a, b) => a + b, 0));
+  // a very short number still leaves its label room, which may need a slightly smaller size
+  for (let k = 0; k < 3; k++) {
+    const cols = widths.map((w) => Math.max(MIN_COL, w * size / base));
+    const total = cols.reduce((a, b) => a + b, 0);
+    if (total <= room) break;
+    size *= room / total;
+  }
+  size = Math.max(36, Math.floor(size));
+  els.forEach((el, i) => {
+    el.style.fontSize = `${size}px`;
+    el.parentElement.style.flex = i === els.length - 1 ? '1 1 0' : `0 0 ${Math.ceil(Math.max(MIN_COL, widths[i] * size / base))}px`;
+  });
+  // the browser's own measure catches anything the estimate missed
+  for (let k = 0; k < 12 && els.some((el) => el.scrollWidth > el.clientWidth + 1) && size > 36; k++) {
+    size = Math.floor(size * 0.95); els.forEach((el) => { el.style.fontSize = `${size}px`; });
+  }
 }
 function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }
