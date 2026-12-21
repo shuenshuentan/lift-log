@@ -605,7 +605,7 @@ function viewToday() {
   } else if (next) {
     const ready = routineReadiness(next, rec);
     frame = `<div class="frame">
-      <div class="frame-head"><span>Suggested</span><span>${ready ? ready.pct + '% recovered' : ''}</span></div>
+      <div class="frame-head"><span>Suggested</span><span>${[routineTime(next), ready ? ready.pct + '% recovered' : ''].filter(Boolean).join(' · ')}</span></div>
       <div class="frame-row">
         <div class="grow"><div class="frame-titles">${titleHtml(next.name, 'frame-title' + (titleParts(next.name).title.length > 14 ? ' long' : ''))}</div>
         <p class="frame-text">${next.exercises.map((e) => esc(e.name)).join(', ')}.</p></div>
@@ -667,7 +667,7 @@ function viewRoutines() {
         <a href="#/routine/${r.id}" class="routine-main">
           ${titleHtml(r.name, 'routine-name')}
           <span class="routine-ex">${r.exercises.map((e) => esc(e.name)).join(', ') || 'No exercises yet'}.</span>
-          <span class="row-meta">${r.exercises.reduce((t, e) => t + (+e.sets || 0), 0)} sets · ${lastDone(r.id)}${ready ? ` · <span style="color:${recoveryColor(ready.pct)}">${ready.pct}% recovered</span>` : ''}</span>
+          <span class="row-meta">${r.exercises.reduce((t, e) => t + (+e.sets || 0), 0)} sets${routineTime(r) ? ` · ${routineTime(r)}` : ''} · ${lastDone(r.id)}${ready ? ` · <span style="color:${recoveryColor(ready.pct)}">${ready.pct}% recovered</span>` : ''}</span>
         </a>
         <button class="go" data-action="start" data-id="${r.id}" aria-label="Start ${esc(r.name)}">Start ${ARROW}</button>
       </div>`;
@@ -789,6 +789,30 @@ function setDoodle(e, s, si) {
   if (!e.circuit && e.sets.length > 1 && si === e.sets.length - 1) return '<span>last set, finish strong</span>';
   return '';
 }
+// How long a routine takes: the typical length of your last few sessions of it,
+// or, before you've done it, an estimate from its sets, reps and rests.
+function routineMinutes(r) {
+  const past = db.workouts
+    .filter((w) => (w.routineId === r.id || w.name === r.name) && w.end)
+    .map((w) => (w.end - w.start) / 60000)
+    .filter((m) => m >= 5 && m <= 240)
+    .slice(-3).sort((a, b) => a - b);
+  if (past.length) return { min: Math.round(past[Math.floor(past.length / 2)] / 5) * 5 || 5, measured: true };
+  // otherwise use your own pace: minutes per set across your recent workouts
+  const sets = r.exercises.reduce((t, e) => t + (+e.sets || 3), 0);
+  const pace = db.workouts.filter((w) => w.end).slice(-10)
+    .map((w) => { const n = w.exercises.reduce((t, e) => t + e.sets.filter((x) => x.done).length, 0); const m = (w.end - w.start) / 60000; return n >= 4 && m >= 5 && m <= 240 ? m / n : 0; })
+    .filter(Boolean).sort((a, b) => a - b);
+  if (pace.length >= 3 && sets) return { min: Math.max(5, Math.round(sets * pace[Math.floor(pace.length / 2)] / 5) * 5), measured: false };
+  let sec = 0;
+  r.exercises.forEach((e) => {
+    const sets = +e.sets || 3, reps = String(e.reps || '');
+    const work = /sec/.test(reps) ? num(reps) || 40 : 45;
+    sec += sets * work + Math.max(0, sets - 1) * (+e.rest || 90) + 60; // + a minute to set up each exercise
+  });
+  return sec ? { min: Math.max(5, Math.round(sec / 300) * 5), measured: false } : null;
+}
+const routineTime = (r) => { const t = routineMinutes(r); return t ? `${t.measured ? '' : '~'}${t.min} min` : ''; };
 function nextSetText() {
   const a = db.active; if (!a) return '';
   const cur = currentSet(a); if (!cur) return 'all sets done';
@@ -810,13 +834,13 @@ function workoutCaption() {
   caption = { title: esc(a.name), sub: `<span data-clock>${clock(Date.now() - a.start)}</span> · ${doneSets(a).length} of ${total} sets`, pill: { label: 'Finish', attrs: 'data-action="finish"' } };
 }
 // A big live countdown while you rest; the next set's numbers stay ready below it
-function restPanel(a) {
+function restPanel(a, doodle = '') {
   if (!a.restEnd) return '';
   const left = a.restEnd - Date.now();
   const over = left <= 0;
   const frac = over ? 1 : 1 - left / (a.restTotal || 90000);
   return `<div class="rest-panel ${over ? 'over' : ''}" role="timer" aria-live="off">
-    <div class="rest-top"><span>${over ? 'Rest over' : 'Resting'}</span><span>${over ? 'go when you’re ready' : 'next set below'}</span></div>
+    <div class="rest-top"><span>${over ? 'Rest over' : 'Resting'}</span>${doodle ? `<span class="rest-doodle focus-doodle" data-doodle>${doodle}</span>` : `<span>${over ? 'go when you’re ready' : 'next set below'}</span>`}</div>
     <div class="rest-big num" data-restbig>${over ? 'Go.' : restClock(left)}</div>
     <div class="rest-bar"><i data-restbar style="width:${(frac * 100).toFixed(1)}%"></i></div>
     <div class="chips">${over ? '' : '<button class="chip" data-action="rest-adj" data-d="-15">−15s</button><button class="chip" data-action="rest-adj" data-d="15">+15s</button>'}<button class="chip ${over ? 'on' : ''}" data-action="rest-skip">${over ? 'Close' : 'Skip rest'}</button></div>
@@ -838,7 +862,7 @@ function viewWorkout() {
         <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
       </div>
-      <p class="focus-doodle" data-doodle>${setDoodle(e, s, cur.si)}</p>
+      ${a.restEnd ? '' : `<p class="focus-doodle" data-doodle>${setDoodle(e, s, cur.si)}</p>`}
       ${s.done ? button('Save this set', `data-action="unfocus"`) : button(e.circuit ? 'Done, next exercise' : 'Done, start rest', `data-action="toggle-set" data-ei="${cur.ei}" data-si="${cur.si}"`)}`;
   } else {
     parts = [['All sets done. ', 1], ['Nice work. Finish when you’re ready.', 0]];
@@ -850,7 +874,7 @@ function viewWorkout() {
     ${sentence(parts, 'mid')}
     ${cur && nameDetail(a.exercises[cur.ei].name) ? `<p class="note ink-note">${esc(cap(nameDetail(a.exercises[cur.ei].name)))}.</p>` : ''}
     ${a.note && cur && a.exercises[cur.ei].circuit ? `<p class="note">${esc(a.note)}</p>` : ''}
-    ${restPanel(a)}
+    ${restPanel(a, cur ? setDoodle(a.exercises[cur.ei], a.exercises[cur.ei].sets[cur.si], cur.si) : '')}
     ${focus}
     ${a.exercises.map((e, ei) => {
       const mm = musclesFor(e.name);
@@ -1555,7 +1579,7 @@ function fitBigs() {
   const gap = parseFloat(getComputedStyle(row).columnGap) || 16;
   const room = row.clientWidth - gap * (els.length - 1);
   const MIN_COL = 64; // room for the label underneath, like "reps"
-  let size = Math.min(base * 1.75, base * room * 0.97 / widths.reduce((a, b) => a + b, 0));
+  let size = Math.min(base * 1.55, base * room * 0.97 / widths.reduce((a, b) => a + b, 0));
   // a very short number still leaves its label room, which may need a slightly smaller size
   for (let k = 0; k < 3; k++) {
     const cols = widths.map((w) => Math.max(MIN_COL, w * size / base));
