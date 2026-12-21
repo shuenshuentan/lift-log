@@ -395,8 +395,17 @@ function penCircle(cx, cy, rx, ry, seed = 1, turns = 1.12) {
   }
   return d;
 }
-const PEN_TICK = 'M0 6 Q3 8 5 12 Q9 3 16 -2';
-const penTick = (label = 'done') => `<svg class="pen" width="22" height="18" viewBox="-2 -4 22 18" role="img" aria-label="${label}"><path pathLength="1" d="${PEN_TICK}"/></svg>`;
+// a quick hand tick: short stroke down, long flick up, a little different every time
+function penTick(label = 'done', seed = 1) {
+  const r = rng(seed * 7 + 3), j = (v) => (r() - 0.5) * v;
+  const x0 = j(2), y0 = 5 + j(3);                 // where the pen lands
+  const bx = 5 + j(1.6), by = 12 + j(1.6);        // the bottom of the tick
+  const ex = 17 + j(3), ey = -3 + j(3);           // the end of the flick
+  const c1x = 2 + j(1.5), c1y = 9 + j(2);         // the short stroke bows a little
+  const c2x = 8 + j(3), c2y = 4 + j(4);           // the long stroke curves
+  const d = `M${x0.toFixed(1)} ${y0.toFixed(1)} Q${c1x.toFixed(1)} ${c1y.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)} Q${c2x.toFixed(1)} ${c2y.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)} l${(1 + j(1.5)).toFixed(1)} ${(-0.6 + j(1)).toFixed(1)}`;
+  return `<svg class="pen" width="24" height="20" viewBox="-3 -6 24 20" role="img" aria-label="${label}"><path pathLength="1" d="${d}"/></svg>`;
+}
 const MONO = '<svg width="26" height="26" viewBox="0 0 34 40" aria-hidden="true"><path d="M9 4 C7 14 5.5 25 6.5 33 C7.2 37.5 12 38.5 21 35.5"/><path d="M18 7 C16 17 14.8 27 16 33.5 C16.8 37.2 22.5 37.2 31 33"/></svg>';
 const ARROW = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
@@ -757,7 +766,22 @@ function nextSetAfter(a, ei, si) {
   return null;
 }
 // a small hand-written note under the numbers: a star when you go heavier than last time, a nudge on the last set
-const penStar = () => `<svg class="pen-star" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path class="pen" pathLength="1" d="M13 2.5 L15.6 9.6 L23 10 L17.2 14.6 L19.4 22 L13 17.8 L6.4 22.2 L8.8 14.7 L2.8 10.2 L10.3 9.5 Z"/></svg>`;
+// a star drawn the way people doodle one: a single stroke, point to point, not quite closing
+function penStar(seed = 4) {
+  const r = rng(seed), jit = (v) => (r() - 0.5) * v;
+  const pts = [0, 2, 4, 1, 3, 0].map((k, n) => {
+    const a = -Math.PI / 2 + k * (Math.PI * 2 / 5) + jit(0.08) + (n === 5 ? 0.12 : 0);
+    const rad = 11 + jit(1.4);
+    return [13 + Math.cos(a) * rad, 13.5 + Math.sin(a) * rad];
+  });
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let k = 1; k < pts.length; k++) {
+    const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
+    const mx = (x0 + x1) / 2 + jit(1.3), my = (y0 + y1) / 2 + jit(1.3);
+    d += ` Q${mx.toFixed(1)} ${my.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  return `<svg class="pen-star" width="32" height="32" viewBox="0 0 26 26" aria-hidden="true"><path class="pen" pathLength="1" d="${d}"/></svg>`;
+}
 function setDoodle(e, s, si) {
   if (s.done) return '';
   const kg = num(s.kg), last = num(s.kgHint);
@@ -837,8 +861,8 @@ function viewWorkout() {
           const isCur = cur && cur.ei === ei && cur.si === si;
           return `<div class="set ${s.done ? 'done' : ''} ${isCur ? 'cur' : ''}">
             <button class="set-main" data-action="focus-set" data-ei="${ei}" data-si="${si}" aria-label="Edit set ${si + 1}">
-              <span class="set-n">${si + 1}${isCur ? `<svg class="set-ring" viewBox="-14 -14 28 28" aria-hidden="true"><path class="pen" pathLength="1" d="${penCircle(0, 0, 11.5, 11, 3 + si)}"/></svg>` : ''}</span><span class="${s.kg || s.done ? '' : 'soft'}">${setLabel(e, s)}</span>${isCur ? '<span class="set-now"><svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true"><path class="pen" pathLength="1" d="M28 9 C20 7, 12 8, 3 8 M3 8 L9 3 M3 8 L9 13"/></svg>you’re here</span>' : ''}</button>
-            <button class="tick" data-action="toggle-set" data-ei="${ei}" data-si="${si}" aria-label="Set ${si + 1} ${s.done ? 'done, tap to undo' : 'not done'}" aria-pressed="${s.done}">${s.done ? penTick() : '<span class="tick-box"></span>'}</button>
+              <span class="set-n">${si + 1}${isCur ? `<svg class="set-ring" viewBox="-14 -14 28 28" aria-hidden="true"><path class="pen" pathLength="1" d="${penCircle(0, 0, 11.5, 11, 3 + si, 1.08)}"/></svg>` : ''}</span><span class="${s.kg || s.done ? '' : 'soft'}">${setLabel(e, s)}</span>${isCur ? '<span class="set-now"><svg width="30" height="16" viewBox="0 0 30 16" aria-hidden="true"><path class="pen" pathLength="1" d="M28 9 C20 7, 12 8, 3 8 M3 8 L9 3 M3 8 L9 13"/></svg>you’re here</span>' : ''}</button>
+            <button class="tick" data-action="toggle-set" data-ei="${ei}" data-si="${si}" aria-label="Set ${si + 1} ${s.done ? 'done, tap to undo' : 'not done'}" aria-pressed="${s.done}">${s.done ? penTick('done', ei * 10 + si) : '<span class="tick-box"></span>'}</button>
           </div>`;
         }).join('')}
         <div class="chips set-actions"><button class="chip small" data-action="add-set" data-ei="${ei}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> Add a set</button>${e.sets.length > 1 ? `<button class="chip small" data-action="remove-set" data-ei="${ei}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg> Remove last set</button>` : ''}</div>
@@ -1417,7 +1441,7 @@ function viewHistory(id) {
     ${sentence([[w.name + ', ', 1], [new Date(t).toLocaleDateString('en-GB', { weekday: 'long' }) + '. ', 0], [minutes(t - w.start) + ' ', 1], ['and ', 0], [`${fmt(Math.round(volume(w)))} ${unit()}`, 1], [w.prs ? ` lifted, with ${w.prs} new best${w.prs > 1 ? 's' : ''}.` : ' lifted.', 0]], 'mid')}
     ${healthSection(w)}
     ${w.exercises.map((e) => `<section class="wk-ex"><div class="wk-ex-head"><span class="ink">${esc(shortName(e.name))}</span><span class="soft">${esc(nameDetail(e.name))}</span></div>
-      ${e.sets.map((s, i) => `<div class="set done"><span class="set-main"><span class="set-n">${i + 1}</span><span>${kgText(s.kg) ? `${kgText(s.kg)} ${unit()} × ${esc(repsText(s.reps))}` : esc(repsWord(repsText(s.reps)))}</span></span><span class="tick">${penTick()}</span></div>`).join('')}</section>`).join('')}
+      ${e.sets.map((s, i) => `<div class="set done"><span class="set-main"><span class="set-n">${i + 1}</span><span>${kgText(s.kg) ? `${kgText(s.kg)} ${unit()} × ${esc(repsText(s.reps))}` : esc(repsWord(repsText(s.reps)))}</span></span><span class="tick">${penTick('done', i + e.name.length)}</span></div>`).join('')}</section>`).join('')}
     <div class="chips"><button class="chip danger" data-action="delete-workout" data-id="${w.id}">Delete this workout</button></div>`;
 }
 

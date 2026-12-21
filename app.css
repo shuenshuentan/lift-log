@@ -397,13 +397,13 @@ body.drag-active input, body.drag-active textarea { -webkit-user-select: none; u
 
 /* the set you're on: number circled in pen, with an arrow note */
 .set.cur .set-n { position: relative; color: var(--ink); }
-.set-ring { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; transform: translate(-42%, -54%); overflow: visible; color: var(--ink); }
+.set-ring { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; transform: translate(-42%, -54%); overflow: visible; color: var(--ink); }
 .set.cur .set-now { display: inline-flex; align-items: center; gap: 4px; font-size: 25px; color: var(--ink); line-height: 1; transform: rotate(-3deg); align-self: center; }
 .set.cur .set-now svg { overflow: visible; color: var(--ink); }
 
-/* one shade for all doodles: pen strokes and hand-written notes (ticks stay ink, they're the done marks) */
+/* one shade for all doodles: pen strokes and hand-written notes (ticks included) */
 .pen path, path.pen, .pen-static { stroke: var(--pen); }
-.tick .pen path { stroke: currentColor; }
+.tick .pen path { stroke: var(--pen); stroke-width: 2.1; }
 .hand, .margin-note, .set-now, .set.cur .set-now, .tile-hand, .focus-doodle, .streak, .yfun .hand, .chart-note { color: var(--pen); }
 .pen-note, .chart .pen-note { fill: var(--pen); }
 .set.cur .set-n { color: var(--ink); }
