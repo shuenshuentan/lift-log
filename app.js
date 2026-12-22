@@ -841,6 +841,28 @@ function nextExerciseAfter(a, ei) {
   for (let k = 1; k < n; k++) { const x = a.exercises[(ei + k) % n]; if (x.sets.some((y) => !y.done)) return x.circuit ? { name: 'the circuit' } : x; }
   return null;
 }
+// timed sets (planks, circuits): a hold timer counts down the target seconds and fills them in
+const isTimed = (s) => /sec/.test(s.repsHint || '') || /sec/.test(s.reps || '');
+function timedTarget(s) { const nums = String(s.reps || s.repsHint || '').match(/\d+/g); return nums ? +nums[nums.length - 1] : 30; }
+function workPanel(a, cur) {
+  const w = a.work; if (!w || w.ei !== cur.ei || w.si !== cur.si) return '';
+  const left = w.end - Date.now(), frac = Math.min(1, 1 - left / w.total);
+  return `<div class="rest-panel work" role="timer" aria-live="off">
+    <div class="rest-top"><span>Hold</span><span>${Math.round(w.total / 1000)} seconds</span></div>
+    <div class="rest-big num" data-workbig>${restClock(left)}</div>
+    <div class="rest-bar"><i data-workbar style="width:${(frac * 100).toFixed(1)}%"></i></div>
+    <div class="chips"><button class="chip" data-action="work-stop">Stop here</button></div>
+  </div>`;
+}
+let workTimeout = null;
+function scheduleWorkEnd() { clearTimeout(workTimeout); const w = db.active && db.active.work; if (w) workTimeout = setTimeout(restTick, Math.max(0, w.end - Date.now()) + 5); }
+function finishWork(secs, chime) {
+  const a = db.active; if (!a || !a.work) return;
+  const s = a.exercises[a.work.ei] && a.exercises[a.work.ei].sets[a.work.si];
+  if (s) { s.reps = String(Math.max(1, Math.round(secs))); s.auto = false; }
+  a.work = null; save(); rerender();
+  if (chime) { playChime(); if (navigator.vibrate) navigator.vibrate(300); }
+}
 function nextSetText() {
   const a = db.active; if (!a) return '';
   const cur = currentSet(a); if (!cur) return 'all sets done';
@@ -893,6 +915,7 @@ function viewWorkout() {
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
       </div>
       ${a.restEnd ? '' : `<p class="focus-doodle" data-doodle>${setDoodle(e, s, cur.si)}</p>`}
+      ${!s.done && isTimed(s) && !(a.work && a.work.ei === cur.ei && a.work.si === cur.si) ? button(`Start ${timedTarget(s)}-second timer`, `data-action="work-start" data-ei="${cur.ei}" data-si="${cur.si}"`, 'ghost') : ''}
       ${s.done ? button('Save this set', `data-action="unfocus"`) : button(e.circuit ? 'Done, next exercise' : 'Done, start rest', `data-action="toggle-set" data-ei="${cur.ei}" data-si="${cur.si}"`)}`;
   } else {
     parts = [['All sets done. ', 1], ['Nice work. Finish when you’re ready.', 0]];
@@ -904,6 +927,7 @@ function viewWorkout() {
     ${sentence(parts, 'mid')}
     ${cur && nameDetail(a.exercises[cur.ei].name) ? `<p class="note ink-note">${esc(cap(nameDetail(a.exercises[cur.ei].name)))}.</p>` : ''}
     ${a.note && cur && a.exercises[cur.ei].circuit ? `<p class="note">${esc(a.note)}</p>` : ''}
+    ${cur ? workPanel(a, cur) : ''}
     ${restPanel(a, cur ? setDoodle(a.exercises[cur.ei], a.exercises[cur.ei].sets[cur.si], cur.si) : '')}
     ${focus}
     ${a.exercises.map((e, ei) => {
@@ -1684,7 +1708,7 @@ function scheduleRestEnd() {
   if (left <= 0) return;
   restTimeout = setTimeout(restTick, left + 5);
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRestEnd(); else { cancelChime(); clearTimeout(restTimeout); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { scheduleRestEnd(); scheduleWorkEnd(); } else { clearTimeout(restTimeout); clearTimeout(workTimeout); } });
 
 /* ---------- pop-out timer (experimental) ---------- */
 // Browsers only float videos, so the timer is drawn onto a canvas and played as a video.
@@ -1755,6 +1779,12 @@ function restTick() {
   if (!db.active) return;
   document.querySelectorAll('[data-clock]').forEach((el) => { el.textContent = clock(Date.now() - db.active.start); });
   const a = db.active;
+  if (a.work) {
+    const left = a.work.end - Date.now();
+    if (left <= 0) { finishWork(a.work.total / 1000, true); return; }
+    const big = document.querySelector('[data-workbig]'); if (big) big.textContent = restClock(left);
+    const bar = document.querySelector('[data-workbar]'); if (bar) bar.style.width = `${(100 * (1 - left / a.work.total)).toFixed(1)}%`;
+  }
   if (a.restEnd) {
     const left = a.restEnd - Date.now();
     const el = document.querySelector('[data-rest]') || document.querySelector('[data-restbig]');
@@ -1787,6 +1817,7 @@ document.addEventListener('click', (ev) => {
     case 'start': startWorkout(t.dataset.id); break;
     case 'start-empty': startWorkout(null); break;
     case 'toggle-set': {
+      a.work = null;
       const s = a.exercises[ei].sets[si];
       if (!s.done) {
         if (s.kg === '' && s.kgHint !== '') s.kg = s.kgHint;
@@ -1807,6 +1838,13 @@ document.addEventListener('click', (ev) => {
       } else s.done = false;
       save(); rerender(); scheduleRestEnd(); break;
     }
+    case 'work-start': {
+      const st = a.exercises[ei].sets[si], secs = timedTarget(st);
+      a.restEnd = null; a.focus = { ei, si }; unlockAudio();
+      a.work = { ei, si, end: Date.now() + secs * 1000, total: secs * 1000 };
+      save(); rerender(); scheduleRestEnd(); scheduleWorkEnd(); break;
+    }
+    case 'work-stop': if (a.work) finishWork((Date.now() - (a.work.end - a.work.total)) / 1000, false); break;
     case 'focus-set': a.focus = { ei, si }; save(); rerender(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'unfocus': a.focus = null; save(); rerender(); break;
     case 'add-set': {
