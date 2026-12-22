@@ -835,6 +835,12 @@ function routineMinutes(r) {
   return { min: Math.max(5, Math.round(sec * factor / 300) * 5), measured: false };
 }
 const routineTime = (r) => { const t = routineMinutes(r); return t ? `${t.measured ? '' : '~'}${t.min} min` : ''; };
+// the next exercise you'll move on to once this one is finished
+function nextExerciseAfter(a, ei) {
+  const n = a.exercises.length;
+  for (let k = 1; k < n; k++) { const x = a.exercises[(ei + k) % n]; if (x.sets.some((y) => !y.done)) return x.circuit ? { name: 'the circuit' } : x; }
+  return null;
+}
 function nextSetText() {
   const a = db.active; if (!a) return '';
   const cur = currentSet(a); if (!cur) return 'all sets done';
@@ -880,6 +886,8 @@ function viewWorkout() {
   if (cur) {
     const e = a.exercises[cur.ei], s = e.sets[cur.si];
     parts = [[shortName(e.name) + ', ', 1], [`${e.circuit ? 'round' : 'set'} ${cur.si + 1} of ${e.sets.length}.`, 0]];
+    const up = !e.circuit && !s.done && e.sets.every((x, j) => j === cur.si || x.done) ? nextExerciseAfter(a, cur.ei) : null;
+    if (up) parts.push([' Next up: ', 0], [shortName(up.name) + '.', 1]);
     focus = `<div class="focus">
         <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? 'bodyweight, or add weight' : unit()}</span></label>
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
@@ -1627,40 +1635,44 @@ window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); })
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => rerender());
 
 /* ---------- rest chime ---------- */
-// iPhone only lets a page make sound after a tap, so the audio is unlocked when you start a rest
-let audioCtx = null;
+// The chime plays as media (an <audio> element), not through Web Audio, so it still sounds when the
+// iPhone is on silent. iPhone only lets a page play sound after a tap, so it's unlocked when you start a rest.
 const chimeOn = () => db.settings.chime !== false;
+let chimeEl = null, chimeFor = null;
+function chimeWavUrl() {
+  // a soft bell: two notes, then a higher one, each fading out
+  const rate = 22050, len = Math.floor(rate * 1.5), data = new Int16Array(len);
+  [[880, 0], [1175, 0.18], [1568, 0.36]].forEach(([f, d]) => {
+    const start = Math.floor(d * rate);
+    for (let i = start; i < len; i++) {
+      const t = (i - start) / rate, env = Math.min(1, t / 0.015) * Math.exp(-t * 4.2);
+      data[i] = Math.max(-32767, Math.min(32767, data[i] + Math.sin(2 * Math.PI * f * t) * env * 9000));
+    }
+  });
+  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+  const str = (o, x) => [...x].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, len * 2, true);
+  new Int16Array(buf, 44).set(data);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
 function unlockAudio() {
   if (!chimeOn()) return;
   try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // mix with your music and dip it briefly, rather than stopping it
     if (navigator.audioSession) navigator.audioSession.type = 'transient';
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    // a silent blip keeps iOS happy that sound was started by a tap
-    const g = audioCtx.createGain(); g.gain.value = 0; g.connect(audioCtx.destination);
-    const o = audioCtx.createOscillator(); o.connect(g); o.start(); o.stop(audioCtx.currentTime + 0.01);
+    if (!chimeEl) { chimeEl = new Audio(chimeWavUrl()); chimeEl.preload = 'auto'; chimeEl.setAttribute('playsinline', ''); }
+    chimeEl.muted = true;
+    const p = chimeEl.play();
+    const done = () => { chimeEl.pause(); chimeEl.currentTime = 0; chimeEl.muted = false; };
+    if (p && p.then) p.then(done).catch(() => { chimeEl.muted = false; }); else done();
   } catch (e) { /* no sound available */ }
 }
-let chimeNodes = [], chimeFor = null;
-function cancelChime() { chimeNodes.forEach((o) => { try { o.stop(); } catch (e) { /* already done */ } }); chimeNodes = []; chimeFor = null; }
-// plays the chime `delay` seconds from now, timed by the audio clock so it lands exactly when the rest ends
-function playChime(delay = 0) {
-  if (!chimeOn() || !audioCtx) return;
-  try {
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const t0 = audioCtx.currentTime + Math.max(0.01, delay);
-    // a soft bell: two notes, then a higher one
-    [[880, 0], [1175, 0.18], [1568, 0.36]].forEach(([f, d]) => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0 + d);
-      g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.9);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(t0 + d); o.stop(t0 + d + 0.95);
-      chimeNodes.push(o);
-    });
-  } catch (e) { /* ignore */ }
+function cancelChime() { chimeFor = null; }
+function playChime() {
+  if (!chimeOn() || !chimeEl) return;
+  try { chimeEl.muted = false; chimeEl.currentTime = 0; const p = chimeEl.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
 }
 // line up the chime and the "Go." with the end of the current rest
 let restTimeout = null;
@@ -1670,7 +1682,6 @@ function scheduleRestEnd() {
   if (!a || !a.restEnd) return;
   const left = a.restEnd - Date.now();
   if (left <= 0) return;
-  if (chimeOn() && audioCtx && audioCtx.state === 'running') { playChime(left / 1000); chimeFor = a.restEnd; }
   restTimeout = setTimeout(restTick, left + 5);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleRestEnd(); else { cancelChime(); clearTimeout(restTimeout); } });
@@ -1748,7 +1759,7 @@ function restTick() {
     const left = a.restEnd - Date.now();
     const el = document.querySelector('[data-rest]') || document.querySelector('[data-restbig]');
     if (left <= 0 && el && !document.querySelector('.rest-panel.over')) {
-      // rest just ended: refresh the screen, and chime now if it wasn't already timed to the audio clock
+      // rest just ended: refresh the screen and chime (once per rest)
       rerender();
       if (chimeFor !== a.restEnd) playChime();
       chimeFor = a.restEnd;
