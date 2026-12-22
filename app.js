@@ -807,26 +807,32 @@ function setDoodle(e, s, si) {
 }
 // How long a routine takes: the typical length of your last few sessions of it,
 // or, before you've done it, an estimate from its sets, reps and rests.
-function routineMinutes(r) {
-  const past = db.workouts
-    .filter((w) => (w.routineId === r.id || w.name === r.name) && w.end)
-    .map((w) => (w.end - w.start) / 60000)
-    .filter((m) => m >= 5 && m <= 240)
-    .slice(-3).sort((a, b) => a - b);
-  if (past.length) return { min: Math.round(past[Math.floor(past.length / 2)] / 5) * 5 || 5, measured: true };
-  // otherwise use your own pace: minutes per set across your recent workouts
-  const sets = r.exercises.reduce((t, e) => t + (+e.sets || 3), 0);
-  const pace = db.workouts.filter((w) => w.end).slice(-10)
-    .map((w) => { const n = w.exercises.reduce((t, e) => t + e.sets.filter((x) => x.done).length, 0); const m = (w.end - w.start) / 60000; return n >= 4 && m >= 5 && m <= 240 ? m / n : 0; })
-    .filter(Boolean).sort((a, b) => a - b);
-  if (pace.length >= 3 && sets) return { min: Math.max(5, Math.round(sets * pace[Math.floor(pace.length / 2)] / 5) * 5), measured: false };
-  let sec = 0;
+// Seconds a routine should take on paper: work, rests, a minute to set up each exercise; circuits go round with short rests.
+function routineSeconds(r) {
+  let sec = 0, rounds = 0;
+  const circ = r.exercises.filter((e) => e.circuit);
   r.exercises.forEach((e) => {
-    const sets = +e.sets || 3, reps = String(e.reps || '');
-    const work = /sec/.test(reps) ? num(reps) || 40 : 45;
-    sec += sets * work + Math.max(0, sets - 1) * (+e.rest || 90) + 60; // + a minute to set up each exercise
+    const sets = +e.sets || 3, reps = String(e.reps || ''), sides = /each/.test(reps) ? 2 : 1;
+    const work = (/sec/.test(reps) ? num(reps) || 40 : 40) * sides;
+    if (e.circuit) { sec += sets * (work + (+e.rest || 20)); rounds = Math.max(rounds, sets); }
+    else sec += sets * work + Math.max(0, sets - 1) * (+e.rest || 90) + 60;
   });
-  return sec ? { min: Math.max(5, Math.round(sec / 300) * 5), measured: false } : null;
+  if (circ.length) sec += Math.max(0, rounds - 1) * (r.roundRest || 90) + 120;
+  return sec;
+}
+// How long a routine takes: the typical length of your last few sessions of it, or the on-paper time
+// scaled by how your logged Lift Log workouts compare with their own on-paper time.
+function routineMinutes(r) {
+  const logged = db.workouts.filter((w) => w.end && !w.source && w.end - w.start >= 5 * 60000 && w.end - w.start <= 240 * 60000);
+  const mins = (w) => (w.end - w.start) / 60000;
+  const median = (xs) => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+  const past = logged.filter((w) => w.routineId === r.id).slice(-3).map(mins);
+  if (past.length) return { min: Math.max(5, Math.round(median(past) / 5) * 5), measured: true };
+  const sec = routineSeconds(r);
+  if (!sec) return null;
+  const ratios = logged.slice(-10).map((w) => { const rr = db.routines.find((x) => x.id === w.routineId); const p = rr && routineSeconds(rr); return p ? mins(w) * 60 / p : 0; }).filter((x) => x > 0.5 && x < 3);
+  const factor = ratios.length ? median(ratios) : 1.15;
+  return { min: Math.max(5, Math.round(sec * factor / 300) * 5), measured: false };
 }
 const routineTime = (r) => { const t = routineMinutes(r); return t ? `${t.measured ? '' : '~'}${t.min} min` : ''; };
 function nextSetText() {
