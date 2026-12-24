@@ -856,12 +856,12 @@ function workPanel(a, cur) {
 }
 let workTimeout = null;
 function scheduleWorkEnd() { clearTimeout(workTimeout); const w = db.active && db.active.work; if (w) workTimeout = setTimeout(restTick, Math.max(0, w.end - Date.now()) + 5); }
-function finishWork(secs, chime) {
+function finishWork(secs, buzz) {
   const a = db.active; if (!a || !a.work) return;
   const s = a.exercises[a.work.ei] && a.exercises[a.work.ei].sets[a.work.si];
   if (s) { s.reps = String(Math.max(1, Math.round(secs))); s.auto = false; }
   a.work = null; save(); rerender();
-  if (chime) { playChime(); if (navigator.vibrate) navigator.vibrate(300); }
+  if (buzz && navigator.vibrate) navigator.vibrate(300);
 }
 function nextSetText() {
   const a = db.active; if (!a) return '';
@@ -1543,8 +1543,6 @@ function viewSettings() {
     ${sentence([['Settings. ', 1], [`Your data lives only on this phone: ${db.workouts.length} workouts, about ${kb} KB.`, 0]], 'mid')}
     <section><div class="label">Weights in</div><div class="chips" role="group" aria-label="Weight unit">${['kg', 'lb'].map((u) => `<button class="chip ${unit() === u ? 'on' : ''}" aria-pressed="${unit() === u}" data-action="unit" data-u="${u}">${u}</button>`).join('')}</div>
       <p class="note">Changes the label only. Numbers you’ve already logged aren’t converted.</p></section>
-    <section><div class="label">Chime when rest ends</div><div class="chips" role="group" aria-label="Rest chime">${[['1', 'On'], ['0', 'Off']].map(([v, l]) => `<button class="chip ${(chimeOn() ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(chimeOn() ? '1' : '0') === v}" data-action="chime" data-on="${v}">${l}</button>`).join('')}</div>
-      <p class="note">Plays while Lift Log is open. Your phone’s silent switch may mute it.</p></section>
     <section><div class="label">Your body weight</div>${weightField('settings')}
       <p class="note">Used only to estimate calories burned. Update it now and then.</p></section>
     <section id="health-setup"><div class="label">Apple Health</div>
@@ -1658,50 +1656,10 @@ function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); 
 window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => rerender());
 
-/* ---------- rest chime ---------- */
-// The chime plays as media (an <audio> element), not through Web Audio, so it still sounds when the
-// iPhone is on silent. iPhone only lets a page play sound after a tap, so it's unlocked when you start a rest.
-const chimeOn = () => db.settings.chime !== false;
-let chimeEl = null, chimeFor = null;
-function chimeWavUrl() {
-  // a soft bell: two notes, then a higher one, each fading out
-  const rate = 22050, len = Math.floor(rate * 1.5), data = new Int16Array(len);
-  [[880, 0], [1175, 0.18], [1568, 0.36]].forEach(([f, d]) => {
-    const start = Math.floor(d * rate);
-    for (let i = start; i < len; i++) {
-      const t = (i - start) / rate, env = Math.min(1, t / 0.015) * Math.exp(-t * 4.2);
-      data[i] = Math.max(-32767, Math.min(32767, data[i] + Math.sin(2 * Math.PI * f * t) * env * 9000));
-    }
-  });
-  const buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
-  const str = (o, x) => [...x].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
-  str(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
-  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, len * 2, true);
-  new Int16Array(buf, 44).set(data);
-  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-}
-function unlockAudio() {
-  if (!chimeOn()) return;
-  try {
-    // mix with your music and dip it briefly, rather than stopping it
-    if (navigator.audioSession) navigator.audioSession.type = 'transient';
-    if (!chimeEl) { chimeEl = new Audio(chimeWavUrl()); chimeEl.preload = 'auto'; chimeEl.setAttribute('playsinline', ''); }
-    chimeEl.muted = true;
-    const p = chimeEl.play();
-    const done = () => { chimeEl.pause(); chimeEl.currentTime = 0; chimeEl.muted = false; };
-    if (p && p.then) p.then(done).catch(() => { chimeEl.muted = false; }); else done();
-  } catch (e) { /* no sound available */ }
-}
-function cancelChime() { chimeFor = null; }
-function playChime() {
-  if (!chimeOn() || !chimeEl) return;
-  try { chimeEl.muted = false; chimeEl.currentTime = 0; const p = chimeEl.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
-}
-// line up the chime and the "Go." with the end of the current rest
+// line up the "Go." with the end of the current rest
 let restTimeout = null;
 function scheduleRestEnd() {
-  cancelChime(); clearTimeout(restTimeout);
+  clearTimeout(restTimeout);
   const a = db.active;
   if (!a || !a.restEnd) return;
   const left = a.restEnd - Date.now();
@@ -1789,10 +1747,8 @@ function restTick() {
     const left = a.restEnd - Date.now();
     const el = document.querySelector('[data-rest]') || document.querySelector('[data-restbig]');
     if (left <= 0 && el && !document.querySelector('.rest-panel.over')) {
-      // rest just ended: refresh the screen and chime (once per rest)
+      // rest just ended: refresh the screen, and buzz where supported
       rerender();
-      if (chimeFor !== a.restEnd) playChime();
-      chimeFor = a.restEnd;
       if (navigator.vibrate) navigator.vibrate(300);
     } else if (el && left > 0) {
       el.textContent = restClock(left);
@@ -1834,13 +1790,12 @@ document.addEventListener('click', (ev) => {
         a.restEnd = Date.now() + rest * 1000;
         a.restTotal = rest * 1000;
         a.focus = nextSetAfter(a, ei, si);
-        unlockAudio();
       } else s.done = false;
       save(); rerender(); scheduleRestEnd(); break;
     }
     case 'work-start': {
       const st = a.exercises[ei].sets[si], secs = timedTarget(st);
-      a.restEnd = null; a.focus = { ei, si }; unlockAudio();
+      a.restEnd = null; a.focus = { ei, si };
       a.work = { ei, si, end: Date.now() + secs * 1000, total: secs * 1000 };
       save(); rerender(); scheduleRestEnd(); scheduleWorkEnd(); break;
     }
@@ -1869,7 +1824,6 @@ document.addEventListener('click', (ev) => {
       save(); rerender(); scheduleRestEnd(); break;
     case 'rest-skip': a.restEnd = null; if (popActive()) togglePop(); else stopPop(); save(); rerender(); scheduleRestEnd(); break;
     case 'popout': togglePop(); break;
-    case 'chime': db.settings.chime = t.dataset.on === '1'; save(); cancelChime(); if (chimeOn()) { unlockAudio(); playChime(); } rerender(); break;
     case 'finish': finishWorkout(); break;
     case 'discard':
       if (confirm('Discard this workout? Nothing from it will be saved.')) { db.active = null; save(); location.hash = '#/today'; }
