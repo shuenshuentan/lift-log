@@ -68,6 +68,17 @@ function load() {
   return seed();
 }
 let db = load();
+// one-off changes to routines already on the phone, each applied once
+const ROUTINE_UPDATES = [
+  // Day 4 circuit: lower-impact moves instead of the swing and skater hops
+  ['swap-swing-skater', { 'Dumbbell swing (hold one end of the dumbbell)': { name: 'Dumbbell Romanian deadlift', bw: false }, 'Skater hops': { name: 'Dumbbell lateral lunge (alternating)', bw: false } }]
+];
+db.updates = db.updates || [];
+ROUTINE_UPDATES.forEach(([id, swaps]) => {
+  if (db.updates.includes(id)) return;
+  db.routines.forEach((r) => { r.exercises = r.exercises.map((e) => (swaps[e.name] ? { ...e, ...swaps[e.name] } : e)); });
+  db.updates.push(id);
+});
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
   catch (e) { toast('Could not save. Storage may be full.'); }
@@ -531,9 +542,9 @@ const PLANS = [{
     { name: 'Day 4 · Full Body Circuit', roundRest: 90,
       note: 'Circuit: 40 seconds of work, 20 seconds of rest, going round all six exercises. 3–4 rounds, with 1–2 minutes of rest between rounds. Finish after round 3 if that is enough today. Then do the two core exercises.',
       exercises: [
-      X('Dumbbell swing (hold one end of the dumbbell)', 4, '40 sec', 20, { circuit: true }),
+      X('Dumbbell Romanian deadlift', 4, '40 sec', 20, { circuit: true }),
       X('Push-ups (on knees or hands on bench)', 4, '40 sec', 20, { circuit: true, bw: true }),
-      X('Skater hops', 4, '40 sec', 20, { circuit: true, bw: true }),
+      X('Dumbbell lateral lunge (alternating)', 4, '40 sec', 20, { circuit: true }),
       X('Dumbbell bent-over row', 4, '40 sec', 20, { circuit: true }),
       X('Mountain climbers', 4, '40 sec', 20, { circuit: true, bw: true }),
       X('Dumbbell thrusters (squat to press)', 4, '40 sec', 20, { circuit: true }),
