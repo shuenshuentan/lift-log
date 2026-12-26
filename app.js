@@ -67,17 +67,21 @@ function load() {
   } catch (e) { /* fall through */ }
   return seed();
 }
+const APP_VERSION = 57; // matches the cache name in sw.js
 let db = load();
 // one-off changes to routines already on the phone, each applied once
 const ROUTINE_UPDATES = [
-  // Day 4 circuit: lower-impact moves instead of the swing and skater hops
-  ['swap-swing-skater', { 'Dumbbell swing (hold one end of the dumbbell)': { name: 'Dumbbell Romanian deadlift', bw: false }, 'Skater hops': { name: 'Dumbbell lateral lunge (alternating)', bw: false } }]
+  // Day 4 circuit: lower-impact moves instead of the swing and skater hops (matched loosely, in case a name was edited)
+  ['swap-swing-skater-2', [[/\bswings?\b/i, { name: 'Dumbbell Romanian deadlift', bw: false }], [/\bskaters?\b/i, { name: 'Dumbbell lateral lunge (alternating)', bw: false }]], 'Day 4 updated: Romanian deadlift and lateral lunge']
 ];
 db.updates = db.updates || [];
-ROUTINE_UPDATES.forEach(([id, swaps]) => {
+let updateNote = '';
+ROUTINE_UPDATES.forEach(([id, swaps, note]) => {
   if (db.updates.includes(id)) return;
-  db.routines.forEach((r) => { r.exercises = r.exercises.map((e) => (swaps[e.name] ? { ...e, ...swaps[e.name] } : e)); });
+  let changed = 0;
+  db.routines.forEach((r) => { r.exercises = r.exercises.map((e) => { const hit = swaps.find(([re]) => re.test(e.name)); if (hit) changed++; return hit ? { ...e, ...hit[1] } : e; }); });
   db.updates.push(id);
+  if (changed) updateNote = note;
 });
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
@@ -1574,7 +1578,7 @@ function viewSettings() {
       ${button('Export backup', 'data-action="export"')}
       <label class="pill ghost" for="import-file"><span>Import a backup</span>${ARROW}</label>
       <input id="import-file" type="file" accept="application/json,.json,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" data-action="import"></section>
-    <section><div class="label">On your iPhone</div><p class="note">In Safari, tap Share, then Add to Home Screen. Lift Log then opens full screen and works offline.</p></section>
+    <section><div class="label">On your iPhone</div><p class="note">In Safari, tap Share, then Add to Home Screen. Lift Log then opens full screen and works offline.</p><p class="note">App version ${APP_VERSION}</p></section>
     <div class="chips"><button class="chip danger" data-action="reset">Erase all data</button></div>`;
 }
 
@@ -2173,5 +2177,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 route();
+if (updateNote) setTimeout(() => toast(updateNote), 600);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitBigs());
 window.addEventListener('resize', () => fitBigs());
