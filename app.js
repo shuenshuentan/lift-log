@@ -67,7 +67,7 @@ function load() {
   } catch (e) { /* fall through */ }
   return seed();
 }
-const APP_VERSION = 58; // matches the cache name in sw.js
+const APP_VERSION = 59; // matches the cache name in sw.js
 let db = load();
 // one-off changes to routines already on the phone, each applied once
 const ROUTINE_UPDATES = [
@@ -2178,8 +2178,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 route();
-// the app has drawn its first screen: fade out the loading figure
-{ const boot = document.getElementById('boot'); if (boot) { boot.classList.add('gone'); setTimeout(() => boot.remove(), 300); } }
 if (updateNote) setTimeout(() => toast(updateNote), 600);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitBigs());
 window.addEventListener('resize', () => fitBigs());

@@ -1,7 +1,7 @@
 // Offline support and fast starts: everything is served straight from the phone's cache, and fresh
 // copies are fetched in the background. A new version is picked up as a whole (new cache name below),
 // and the app swaps to it when it's safe (see the bottom of app.js).
-const CACHE = 'liftlog-v58';
+const CACHE = 'liftlog-v59';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 
