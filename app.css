@@ -341,6 +341,7 @@ html, body { overflow-x: hidden; }
 .ex-picker svg { width: 18px; height: 18px; flex: none; }
 .focus { gap: 28px; }
 .focus { align-items: flex-end; }
+.big-field > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* how-to sheet */
 .how-link { color: var(--ink); text-decoration: none; display: inline-flex; align-items: baseline; gap: 6px; }
 .how-i { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--line); font-size: 11px; color: var(--muted); transform: translateY(-2px); }
