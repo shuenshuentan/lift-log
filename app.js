@@ -67,7 +67,7 @@ function load() {
   } catch (e) { /* fall through */ }
   return seed();
 }
-const APP_VERSION = 60; // matches the cache name in sw.js
+const APP_VERSION = 61; // matches the cache name in sw.js
 let db = load();
 // one-off changes to routines already on the phone, each applied once
 const ROUTINE_UPDATES = [
@@ -926,7 +926,7 @@ function viewWorkout() {
     const up = !e.circuit && !s.done && e.sets.every((x, j) => j === cur.si || x.done) ? nextExerciseAfter(a, cur.ei) : null;
     if (up) parts.push([' Next up: ', 0], [shortName(up.name) + '.', 1]);
     focus = `<div class="focus">
-        <label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? (s.kg || s.kgHint ? unit() + ' added' : 'bodyweight') : unit()}</span></label>
+        ${e.bw && isTimed(s) && !s.kg ? '' : `<label class="big-field"><input class="big-num num" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="kg" value="${esc(s.kg)}" placeholder="${e.bw ? 'BW' : esc(s.kgHint) || '0'}" aria-label="Weight in ${unit()}"><span>${e.bw ? (s.kg || s.kgHint ? unit() + ' added' : 'bodyweight') : unit()}</span></label>`}
         <label class="big-field"><input class="big-num num ${(s.repsHint || '').length > 3 ? 'long' : ''}" inputmode="decimal" data-ei="${cur.ei}" data-si="${cur.si}" data-key="reps" value="${esc(s.reps)}" placeholder="${esc(s.repsHint) || '0'}" aria-label="Reps"><span>${/sec/.test(s.repsHint) ? 'seconds' : /each/.test(s.repsHint) ? 'reps each side' : 'reps'}</span></label>
       </div>
       ${a.restEnd ? '' : `<p class="focus-doodle" data-doodle>${setDoodle(e, s, cur.si)}</p>`}
@@ -1931,6 +1931,7 @@ document.addEventListener('input', (ev) => {
     const s = e.sets[si];
     s[key] = key === 'kg' ? t.value.replace(/[^0-9.,]/g, '') : t.value.replace(/[^0-9.,–-]/g, '').slice(0, 7);
     s.auto = false;
+    if (key === 'reps') { const b = document.querySelector('[data-action="work-start"] span'); if (b) b.textContent = `Start ${timedTarget(s)}-second timer`; }
     if (key === 'kg') { const d = document.querySelector('[data-doodle]'); if (d) { const html = setDoodle(e, s, si); if (d.dataset.last !== html) { d.innerHTML = html; d.dataset.last = html; } } }
     // fill the same number into the later sets you haven't done or typed yourself
     for (let j = si + 1; j < e.sets.length; j++) {
