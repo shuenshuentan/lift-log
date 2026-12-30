@@ -67,11 +67,13 @@ function load() {
   } catch (e) { /* fall through */ }
   return seed();
 }
-const APP_VERSION = 62; // matches the cache name in sw.js
+const APP_VERSION = 63; // matches the cache name in sw.js
 let db = load();
 // one-off changes to routines already on the phone, each applied once
 const ROUTINE_UPDATES = [
   // Day 4 circuit: lower-impact moves instead of the swing and skater hops (matched loosely, in case a name was edited)
+  // Day 2: direct arm work after the rows
+  ['day2-arms', { day: /\bday\s*2\b/i, after: /\blow row\b/i, skip: /\bcurl\b/i, add: [{ name: 'Dumbbell biceps curl', sets: 2, reps: '12', rest: 60 }, { name: 'Cable triceps pushdown', sets: 2, reps: '12', rest: 60 }] }, 'Day 2 updated: biceps curl and triceps pushdown added'],
   ['swap-swing-skater-2', [[/\bswings?\b/i, { name: 'Dumbbell Romanian deadlift', bw: false }], [/\bskaters?\b/i, { name: 'Dumbbell lateral lunge (alternating)', bw: false }]], 'Day 4 updated: Romanian deadlift and lateral lunge']
 ];
 db.updates = db.updates || [];
@@ -79,6 +81,15 @@ let updateNote = '';
 ROUTINE_UPDATES.forEach(([id, swaps, note]) => {
   if (db.updates.includes(id)) return;
   let changed = 0;
+  if (!Array.isArray(swaps)) {
+    db.routines.forEach((r) => {
+      if (!swaps.day.test(r.name) || r.exercises.some((e) => swaps.skip.test(e.name))) return;
+      const at = r.exercises.findIndex((e) => swaps.after.test(e.name));
+      r.exercises.splice(at < 0 ? r.exercises.length : at + 1, 0, ...swaps.add.map((x) => ({ ...x })));
+      changed++;
+    });
+    db.updates.push(id); if (changed) updateNote = note; return;
+  }
   db.routines.forEach((r) => { r.exercises = r.exercises.map((e) => { const hit = swaps.find(([re]) => re.test(e.name)); if (hit) changed++; return hit ? { ...e, ...hit[1] } : e; }); });
   db.updates.push(id);
   if (changed) updateNote = note;
@@ -537,7 +548,7 @@ const PLANS = [{
       X('Cable adduction', 3, '12 each', 60), X('Leg curl', 3, '12', 60)] },
     { name: 'Day 2 · Upper Body + Core', exercises: [
       X('Chest press machine', 3, '12', 90), X('Lat pulldown (neutral)', 3, '12', 90), X('Shoulder press machine', 3, '12', 90),
-      X('Low row', 3, '12', 90), X('Pallof press', 3, '10 each', 45), X('Dead bug', 3, '10 each', 45, { bw: true }),
+      X('Low row', 3, '12', 90), X('Dumbbell biceps curl', 2, '12', 60), X('Cable triceps pushdown', 2, '12', 60), X('Pallof press', 3, '10 each', 45), X('Dead bug', 3, '10 each', 45, { bw: true }),
       X('Plank', 3, '30–45 sec', 45, { bw: true })] },
     { name: 'Day 3 · Legs + Glutes', exercises: [
       X('Dumbbell Bulgarian split squat (back foot on bench)', 3, '8–10 each', 90), X('Dumbbell goblet squat', 3, '12', 90),
@@ -1195,6 +1206,8 @@ const HOWTO = {
   'chest press machine': ['Set the seat so the handles line up with mid-chest.', 'Sit tall with your back on the pad and shoulder blades pulled back.', 'Press the handles forward until your arms are almost straight.', 'Bring them back slowly until you feel a stretch across your chest.'],
   'lat pulldown': ['Grip the handles (neutral grip: palms facing each other) and tuck your thighs under the pad.', 'Lean back slightly with your chest up.', 'Pull your elbows down towards your ribs until the handle reaches your upper chest.', 'Let the bar rise slowly until your arms are straight and your lats stretch.'],
   'shoulder press machine': ['Set the seat so the handles start at about shoulder height.', 'Sit with your back flat against the pad.', 'Press up until your arms are nearly straight, without shrugging.', 'Lower slowly back to shoulder height.'],
+  'dumbbell biceps curl': ['Stand tall with a dumbbell in each hand, arms by your sides, palms facing forward.', 'Keep your elbows tucked in at your sides.', 'Curl the weights up towards your shoulders, squeezing your biceps.', 'Lower slowly until your arms are straight again.'],
+  'cable triceps pushdown': ['Set the pulley high and hold the bar or rope with both hands.', 'Stand tall, lean very slightly forward, elbows pinned to your sides.', 'Push down until your arms are straight, without letting your elbows move.', 'Let it rise slowly until your forearms are just above parallel.'],
   'low row': ['Sit with your feet on the platform, knees slightly bent, and grab the handle.', 'Sit tall with your chest up.', 'Pull the handle to your lower stomach, driving your elbows back and squeezing your shoulder blades together.', 'Let your arms straighten slowly without rounding your back.'],
   'pallof press': ['Set a cable at chest height and stand side-on to it, holding the handle at your chest with both hands.', 'Step away until there’s tension, feet shoulder-width, knees soft.', 'Press the handle straight out in front of you and hold for a moment. Don’t let it pull you round.', 'Bring it back to your chest. Finish all reps, then face the other way.'],
   'dead bug': ['Lie on your back, arms pointing at the ceiling, knees bent at 90° above your hips.', 'Press your lower back into the floor.', 'Slowly lower one arm behind your head and the opposite leg towards the floor.', 'Return and switch sides. Keep your lower back pressed down the whole time.'],
@@ -1370,6 +1383,8 @@ const POSES = {
   'chest press machine': { a: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, a1At: [60, 136], a1Bend: 1, db: 'near', dbDeg: 0 }, b: { hip: [104, 150], t: 180, hd: 182, l1At: [134, GROUND], l1Bend: -1, ua: -90, fa: -90, db: 'near', dbDeg: 0 }, props: [{ bench: [28, 156, 92] }] },
   'shoulder press machine': { a: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: 170, fa: -80 }, b: { hip: [70, 150], t: -90, th: 0, sh: 90, ua: -82, fa: -88 }, props: [{ rect: [40, 150, 50, 8] }, { rect: [56, 80, 8, 72] }] },
   'lat pulldown': { a: { hip: [70, 150], t: -98, th: 0, sh: 90, a1At: [72, 30], a1Bend: 1, bar: true }, b: { hip: [70, 150], t: -104, th: 0, sh: 90, a1At: [80, 96], a1Bend: 1, bar: true }, props: [{ rect: [40, 150, 50, 8] }, { rect: [92, 134, 20, 8] }, { cable: ['wrist', 72, 8] }] },
+  'dumbbell biceps curl': { a: { ...STAND, ua: 92, fa: 92, db: 'near' }, b: { ...STAND, ua: 96, fa: -62, db: 'near' } },
+  'cable triceps pushdown': { a: { ...STAND, t: -84, ua: 100, fa: -20 }, b: { ...STAND, t: -84, ua: 96, fa: 86 }, props: [{ cable: ['hand', 124, 30] }, { line: [124, 22, 124, 196] }] },
   'low row': { a: { hip: [50, 168], t: -76, th: -16, sh: 16, toe: -80, a1At: [118, 146], a1Bend: 1 }, b: { hip: [50, 168], t: -96, th: -16, sh: 16, toe: -80, ua: 150, fa: 0 }, props: [{ rect: [20, 168, 50, 8] }, { rect: [130, 148, 8, 34] }, { cable: ['wrist', 160, 146] }] },
   'ab crunch machine': { a: { hip: [54, 150], t: -84, th: 90, sh: 180, toe: 90, a1At: [66, 84], a1Bend: -1 }, b: { hip: [56, 154], t: 22, hd: 70, th: 90, sh: 180, toe: 90, a1At: [104, 166], a1Bend: -1 }, props: [{ cable: ['wrist', 142, 8] }, { line: [152, 4, 152, GROUND] }] },
 };
